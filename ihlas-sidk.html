@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<!--
+ŞABLON REHBERİ: Oyunlu sürüm ("Allah'ı İsim ve Sıfatlarıyla Tanımak" uyarlaması)
+Görev tipleri bu sürümde: deck (D.deck[id]), sort, chat, match (+bonus multi), verse (ayet avı), photo (fotoğraf + meslek + hayat). Final: 15 soru, kilitli cevap, BADGE rozetleri.
+Bu dosyayı baştan yazma. Motoru koru, yalnızca veri ve içerik bölümlerini değiştir.
+
+MOTOR (dokunma): <style>; script içindeki "APP" bölümü (HUD, şemse, puan, final sınavı, kayıt).
+Kayıt anahtarı: KEY='fsa-v2'. Yeni konuda bunu konuya özgü bir adla değiştir.
+
+İÇERİK ("TEXTS" bölümü):
+U    = arayüz metinleri (başlık, ipuçları, mesajlar).
+ST   = duraklar. Alanlar: id, c (renk), ar (Arapça/özgün yazılış), ok (okunuş), nm (ad), h (başlık), mt (görev adı),
+       mis (görev tipi), tanım alanları (d, an, lex, tech, line, ta, ik, es, crit), refs (kaynak notları).
+TILE = şemse yıldızları; st alanı bir ST id'sine bağlanır. Çizim 6 çevre + 1 merkez düzenindedir; kavram sayısı farklıysa drawH ve drawMini fonksiyonlarını güncelle.
+D    = görev içerikleri. Q = final soruları (a = doğru şıkkın indeksi; şıklar her soruda karıştırılır).
+LEARN nesnesi her durağın sol sütunundaki anlatımı üretir; yeni durak id'leri için burada karşılık ekle.
+
+GÖREV TİPLERİ (ST.mis):
+phone = bozulma/geri yükleme simülasyonu (D.apps, D.meters)
+build = kelimeleri doğru sıraya dizme (D.words, POOL)
+hunt  = doğru kelimeleri bulma (D.hunt; ok:1 doğru)
+sort  = kartları iki kutuya ayırma (D.sort; a=0/1)
+chat  = grup sohbeti senaryoları (D.chat; g:1 güven veren şık)
+deck  = sağa/sola kaydırmalı kartlar (D.deck; a=0 evet, a=1 hayır)
+-->
+<html lang="tr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>İhlas ve Doğruluk · Riyâzü's-Sâlihîn 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700;800&family=Great+Vibes&family=Amiri:wght@400;700&family=Readex+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning for lise öğrencileri: a quest, playful but respectful
+   IDEA an İznik çini şemse the student fills star by star, one tile per mission
+   PICTURE the şemse: six station tiles around Tevhit, locked as outlines, earned in çini colour; final gilds the frame
+   COLOUR kobalt night band, çini station colours (firuze, kobalt, zümrüt, mercan, manganez, tezhip altını) on white
+   TYPE Alegreya + Aref Ruqaa (calligraphic display), Readex Pro (Latin + Arabic body), Amiri for terms
+   LAYOUT HUD bar; hero şemse + mission log; one band per station: learn left, mission card right; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1336);--ink:light-dark(#0f1b47,#e8edfb);--mut:light-dark(#4b5784,#a8b3d9);--line:light-dark(#d9dff0,#27356c);--card:light-dark(#f4f6fc,#111b46);--hero:#142c78;--gold:#e0b44c;--ok:light-dark(#0e7f79,#3fc7bf);--no:light-dark(#c0392b,#ff7a68);--fd:"Alegreya",Georgia,serif;--fb:"Readex Pro",system-ui,sans-serif;--fa:"Amiri","Noto Naskh Arabic",serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--fb);overflow-x:clip}
+h1,h2,h3{font-family:var(--fd);line-height:1.1;text-wrap:balance;margin:0}
+[dir=rtl] h1,[dir=rtl] h2,[dir=rtl] h3{line-height:1.45;font-weight:700}
+h1{font-size:clamp(40px,6vw,66px);font-weight:800;letter-spacing:-.015em}
+h2{font-size:clamp(28px,3.6vw,42px);font-weight:800}
+h3{font-size:22px;font-weight:800}
+p{margin:0 0 .8em}
+.ar{font-family:var(--fa);direction:rtl;unicode-bidi:isolate}
+.band{padding-block:clamp(32px,5vw,68px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin-inline:auto}
+.small{font-size:14px;color:var(--mut)}
+button{font:inherit;color:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:999px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-weight:700;cursor:pointer;text-decoration:none;font-size:16px}
+.btn:hover{border-color:var(--sc,var(--ok))}
+.btn.pri{background:var(--sc,var(--ok));border-color:var(--sc,var(--ok));color:#fff}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#1d1503}
+.btn.sm{min-height:44px;padding:0 16px;font-size:15px}
+.btn.wide{width:100%;margin-top:12px}
+[hidden]{display:none!important}
+.btn:disabled{opacity:.45;cursor:default}
+.hud{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:6px max(4vw,12px);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.hmini{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink);font-weight:700;min-height:48px;font-variant-numeric:tabular-nums}
+.hmini svg{width:40px;height:40px;flex:none}
+.hmini.pop svg{animation:pop .7s cubic-bezier(.2,0,0,1)}
+@keyframes pop{40%{transform:scale(1.4) rotate(22.5deg)}100%{transform:none}}
+.hpts{margin-inline-start:auto;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hpts b{font-size:19px}
+.hero{background:var(--hero);color:#fff}
+.hero .sub{color:#d2dbf7;max-width:58ch;font-size:19px;margin-top:14px}
+.hgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center;margin-top:8px}
+.fig{position:relative}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.hfig{aspect-ratio:1/1;max-height:620px;min-height:300px;width:100%}
+.hl{fill:none;stroke:#7fd9d3;stroke-opacity:.35;stroke-width:1.2;transition:stroke .6s}
+.hl2{fill:none;stroke:#fff;stroke-opacity:.14;stroke-width:1}
+.hgold .hl{stroke:var(--gold);stroke-opacity:1;stroke-width:2.4}
+.hgold .rim{fill:var(--gold);fill-opacity:.16}
+.rim{fill:none}
+.tile{cursor:pointer;outline:none;transform-box:fill-box;transform-origin:center}
+.tile .tb{transition:fill .4s}
+.tile text{font-weight:700;text-anchor:middle;dominant-baseline:central;font-family:var(--fb);pointer-events:none}
+.tile .tar{font-family:var(--fa);font-weight:400}
+.tile.lock .tb{fill:rgba(255,255,255,.05);stroke:rgba(255,255,255,.55);stroke-width:1.5;stroke-dasharray:5 5}
+.tile.lock text{fill:rgba(255,255,255,.75)}
+.tile.lock:hover .tb{fill:rgba(255,255,255,.14)}
+.tile.got .tb{stroke:#fff;stroke-width:2}
+.tile.got .ti{fill:none;stroke:#fff;stroke-opacity:.5}
+.tile.lock .ti{fill:none;stroke:none}
+.tile.got text{fill:#fff}
+.tile:focus-visible .tb{stroke:var(--gold);stroke-width:5;stroke-dasharray:none}
+.tile.new{animation:tilepop .9s cubic-bezier(.2,0,0,1)}
+@keyframes tilepop{0%{transform:scale(.5) rotate(-45deg)}60%{transform:scale(1.12) rotate(6deg)}100%{transform:none}}
+.log{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:clamp(18px,2.6vw,28px)}
+.log h2{font-size:26px;margin-bottom:6px}
+.log ol{list-style:none;margin:0 0 18px;padding:0}
+.log li a{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 2px;border-top:1px solid rgba(255,255,255,.14);color:#fff;text-decoration:none;min-height:50px}
+.log li:first-child a{border-top:0}
+.log li a:hover .ln{text-decoration:underline}
+.log svg{width:24px;height:24px}
+.log .ln{font-weight:600;line-height:1.3}
+.log .lm{display:block;font-size:14px;color:#b9c6ee;font-weight:400}
+.log .ls{font-size:14px;color:#b9c6ee;white-space:nowrap}
+.log .ls.ok{color:#8fe5de;font-weight:700}
+.brd{display:block;width:100%;height:28px}
+.pb{fill:var(--hero)}.po{fill:#13a39c}.pi{fill:#fff}
+.st{--tint:light-dark(color-mix(in srgb,var(--sc) 7%,#fff),color-mix(in srgb,var(--sc) 16%,#0b1336));--scd:light-dark(var(--sc),color-mix(in srgb,var(--sc) 45%,#fff))}
+.sth{background:var(--sc);color:#fff}
+.sthg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 28px;align-items:end}
+.sth h2{outline:none}
+.big{font-size:clamp(60px,9vw,120px);line-height:1.15;margin:0;color:rgba(255,255,255,.92)}
+.big.long{font-size:clamp(44px,6vw,80px)}
+.terms{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.terms>span{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:3px 12px;font-size:15px}
+.terms b{font-weight:500;opacity:.75;font-size:14px}
+.terms .ar{font-size:21px;line-height:1.4}
+.stb{background:var(--tint)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,56px);align-items:start}
+.def{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:16px 20px;margin-bottom:14px}
+.dl{font-weight:700;color:var(--scd);font-size:15px;margin-bottom:4px}
+.def p:last-child{margin:0}
+.ref{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--mut);margin:12px 0 0}
+.ico{flex:none;width:18px;height:18px;margin-top:3px;fill:var(--scd)}
+.mis{background:var(--bg);border:2px solid var(--sc);border-radius:24px;padding:clamp(16px,2.4vw,24px);box-shadow:0 10px 0 -2px color-mix(in srgb,var(--sc) 35%,transparent)}
+.mhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.mhead>svg{width:30px;height:30px;flex:none;fill:var(--sc)}
+.mhead h3{flex:1;font-size:21px;line-height:1.2}
+.mstate{font-size:14px;font-weight:700;padding:4px 12px;border-radius:999px;background:var(--card);color:var(--mut);white-space:nowrap}
+.mstate.ok{background:var(--sc);color:#fff}
+.msg{margin:12px 0 0;min-height:1.6em}
+.msg.bad{color:var(--no)}
+.msg.good{color:var(--scd);font-weight:600}
+.shake{animation:shake .4s}
+@keyframes shake{20%{transform:translateX(-6px)}50%{transform:translateX(6px)}80%{transform:translateX(-3px)}}
+.phone{width:min(100%,320px);margin:6px auto 0;background:#0a0e1d;border-radius:42px;padding:11px;box-shadow:inset 0 0 0 2px #2b3256}
+.scr{position:relative;border-radius:32px;overflow:hidden;aspect-ratio:9/16;background:#142c78;color:#fff;transition:box-shadow .5s}
+.scr.fixed{box-shadow:inset 0 0 0 4px var(--gold)}
+.wall{position:absolute;inset:0}
+.fx{fill:#2a4cb0}.ft{transition:transform .75s cubic-bezier(.3,.7,.2,1)}.fo{fill:#13a39c;transition:fill .6s}.fi{fill:#fff;transition:fill .6s}.fd{fill:#142c78}
+.ft.b1 .fo{fill:#6f7896}.ft.b2 .fo{fill:#a5684e}.ft.b2 .fi{fill:#e3cdb8}
+.sbar{position:absolute;inset-inline:0;top:0;display:flex;justify-content:space-between;padding:10px 20px;font-size:13px;font-weight:600;z-index:3;direction:ltr;background:linear-gradient(#142c78cc,transparent)}
+.notes{position:absolute;inset-inline:10px;top:40px;display:grid;gap:6px;z-index:3}
+.note{background:rgba(255,255,255,.94);color:#101a40;border-radius:16px;padding:7px 12px;font-size:14px;line-height:1.35;animation:slidein .4s cubic-bezier(.2,0,0,1)}
+.note b{display:block;font-size:13px;color:#b9382b}
+@keyframes slidein{from{transform:translateY(-16px);opacity:0}}
+.sys{position:absolute;inset-inline:10px;bottom:92px;background:rgba(10,14,29,.82);border-radius:16px;padding:9px 12px;z-index:3;font-size:13px}
+.sys p{margin:0 0 4px;font-weight:700}
+.pm{display:grid;grid-template-columns:minmax(0,1fr) 64px 38px;gap:6px;align-items:center;line-height:1.5}
+.pbar{height:7px;background:rgba(255,255,255,.2);border-radius:9px;overflow:hidden}
+.pbar i{display:block;height:100%;width:100%;background:#3fd1c8;transition:width .6s,background .6s}
+.pbar i.low{background:#ff7a68}
+.pv{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dock{position:absolute;inset-inline:10px;bottom:10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;z-index:3}
+.app{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(10,14,29,.82);border:1px solid rgba(255,255,255,.28);border-radius:18px;padding:6px 4px;font-size:13px;line-height:1.2;color:#fff;cursor:pointer;min-height:72px;text-align:center}
+.app svg{width:24px;height:24px;fill:currentColor}
+.app[aria-pressed=true]{background:#c9412f;border-color:#ff9c8c}
+.rest{position:absolute;inset:0;z-index:5;background:rgba(20,44,120,.94);display:grid;place-items:center;text-align:center;padding:24px;font-weight:600}
+.rest[hidden]{display:none}
+.rest .pbar{height:10px;margin:12px auto 0;width:200px}
+.rest .pbar i{width:0;background:var(--gold);transition:width 1.4s linear}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:440px;margin-inline:auto;background:var(--tint);border-radius:20px;padding:12px}
+.slot{min-height:104px;border:2px dashed color-mix(in srgb,var(--sc) 45%,transparent);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 10px;text-align:center}
+.slot .ar{font-size:38px;line-height:1.35}
+.slot .tl{font-size:15px;font-weight:700;color:var(--scd);direction:ltr}
+.slot .tl,.slot .mn{unicode-bidi:plaintext}
+.slot .mn{font-size:13px;color:var(--mut);line-height:1.3;max-width:9em}
+.slot.f{border-style:solid;border-color:var(--sc);background:var(--bg);animation:land .35s cubic-bezier(.2,0,0,1)}
+@keyframes land{from{transform:scale(.8)}}
+.pool{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0 4px;min-height:70px}
+.wbtn{font-family:var(--fa);font-size:34px;line-height:1.2;min-width:74px;min-height:66px;border-radius:16px;border:2px solid var(--line);background:var(--bg);cursor:pointer;color:var(--ink);box-shadow:0 4px 0 var(--line)}
+.wbtn:hover{border-color:var(--sc)}
+.wbtn:disabled{visibility:hidden}
+.flips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 4px}
+.flip{display:block;width:100%;perspective:900px;border:0;background:none;padding:0;cursor:pointer;text-align:start;color:inherit;min-height:158px}
+.fin{display:block;position:relative;height:100%;min-height:158px;transition:transform .55s cubic-bezier(.2,0,0,1);transform-style:preserve-3d}
+.flip[aria-pressed=true] .fin{transform:rotateY(180deg)}
+.ff,.fbk{position:absolute;inset:0;backface-visibility:hidden;border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;justify-content:center}
+.ff{background:var(--sc);color:#fff;align-items:center;text-align:center;gap:2px}
+.ff svg{width:34px;height:34px;fill:#fff;opacity:.9}
+.ff b{font-size:18px}
+.ff span{font-size:13px;opacity:.85}
+.fbk{background:var(--bg);border:2px solid var(--sc);transform:rotateY(180deg);font-size:15px;line-height:1.45}
+.root{display:flex;align-items:center;gap:14px;background:var(--sc);color:#fff;border-radius:18px;padding:10px 16px;margin-bottom:12px}
+.root .ar{font-size:36px;line-height:1.3}
+.root span:nth-child(2){flex:1;font-size:15px;line-height:1.35}
+.root b{font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hunt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:8px 4px;border-radius:16px;border:2px solid var(--line);background:var(--bg);cursor:pointer;min-height:82px;color:var(--ink);box-shadow:0 4px 0 var(--line)}
+.chip:hover{border-color:var(--sc)}
+.chip .ar{font-size:27px;line-height:1.4}
+.chip .w{font-weight:600;font-size:15px}
+.chip.got{background:var(--sc);border-color:var(--sc);color:#fff;box-shadow:0 4px 0 color-mix(in srgb,var(--sc) 60%,#000)}
+.chip.no{border-color:var(--no);opacity:.5;box-shadow:none}
+.info{background:var(--card);border-radius:14px;padding:12px 16px;margin-top:12px;min-height:3.4em}
+.prog{display:flex;gap:6px;justify-content:center;margin:0 0 10px}
+.prog svg{width:18px;height:18px;fill:var(--line)}
+.prog svg.on{fill:var(--sc)}
+.scard{min-height:160px;display:grid;place-items:center;text-align:center;font-size:19px;font-weight:500;line-height:1.45;background:var(--tint);border:2px solid var(--line);border-radius:20px;padding:20px}
+.scard.outA{animation:outA .3s ease-in forwards}.scard.outB{animation:outB .3s ease-in forwards}
+@keyframes outA{to{transform:translate(-40%,30%) scale(.6) rotate(-8deg);opacity:0}}
+@keyframes outB{to{transform:translate(40%,30%) scale(.6) rotate(8deg);opacity:0}}
+.bins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px;direction:ltr}
+.bin{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 8px;border-radius:18px;border:2px solid var(--sc);background:var(--bg);cursor:pointer;font-weight:700;min-height:100px;color:var(--ink);box-shadow:0 5px 0 color-mix(in srgb,var(--sc) 35%,transparent)}
+.bin svg{width:34px;height:34px;fill:var(--sc)}
+.bin .cnt{font-size:14px;color:var(--mut);font-weight:500}
+.chat{background:light-dark(#eef1f8,#0f1840);border-radius:20px;overflow:hidden;border:1px solid var(--line)}
+.chead{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--sc);color:#fff}
+.chead>svg{width:34px;height:34px;flex:none;fill:#fff}
+.chead .gn{flex:1;font-weight:700;line-height:1.25}
+.chead .gn span{display:block;font-size:13px;font-weight:400;opacity:.85}
+.tm{display:grid;gap:2px;font-size:13px;width:92px}
+.tm .pbar{background:rgba(255,255,255,.25)}
+.tm .pbar i{background:#fff}
+.dil .cbody{max-height:520px}.dilr{margin:8px 0 0;font-size:14px;font-style:italic;opacity:.9}
+.cbody{padding:12px;display:grid;gap:8px;max-height:430px;overflow-y:auto;align-content:start}
+.mb{margin:0;max-width:86%;padding:8px 12px;border-radius:16px;background:var(--bg);font-size:16px;line-height:1.4;justify-self:start;border-end-start-radius:4px;animation:slidein .3s cubic-bezier(.2,0,0,1)}
+.mb .who{display:block;font-size:13px;font-weight:700;color:var(--scd)}
+.mb.me{justify-self:end;background:var(--sc);color:#fff;border-end-start-radius:16px;border-end-end-radius:4px}
+.mb.ctx{justify-self:center;background:none;color:var(--mut);font-size:14px;text-align:center;max-width:100%}
+.mb.ex{justify-self:stretch;max-width:100%;font-size:15px;border-radius:14px;border:1.5px solid var(--no);background:color-mix(in srgb,var(--no) 8%,var(--bg))}
+.mb.ex.good{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,var(--bg))}
+.mb.ex b{display:block}
+.copts{display:grid;gap:6px;padding:12px;border-top:1px solid var(--line);background:var(--bg)}
+.copt{text-align:start;padding:10px 14px;border-radius:14px;border:1.5px solid var(--sc);background:var(--bg);cursor:pointer;min-height:48px;color:var(--ink);font-size:15px;line-height:1.4}
+.copt:hover{background:var(--tint)}
+.copt.tried{opacity:.45;border-style:dashed}
+.deck{position:relative;height:240px;margin:8px auto 0;max-width:380px;touch-action:pan-y}
+.dcard{position:absolute;inset:0;background:var(--bg);border:2px solid var(--sc);border-radius:24px;display:grid;place-items:center;text-align:center;padding:30px 22px;font-size:20px;font-weight:600;line-height:1.4;cursor:grab;user-select:none;-webkit-user-select:none;box-shadow:0 8px 0 -2px color-mix(in srgb,var(--sc) 30%,transparent);transition:transform .3s cubic-bezier(.2,0,0,1),opacity .3s}
+.dcard.back{transform:translateY(12px) scale(.94);opacity:.55;pointer-events:none}
+.dcard.drag{transition:none;cursor:grabbing}
+.dhint{position:absolute;top:12px;font-size:14px;font-weight:700;padding:3px 12px;border-radius:999px;color:#fff;opacity:0}
+.dhint.y{right:12px;background:var(--ok)}.dhint.n{left:12px;background:var(--no)}
+.dbtns{display:flex;justify-content:center;gap:12px;margin-top:18px;direction:ltr;flex-wrap:wrap}
+.dbtn{min-height:52px;padding:0 22px;border-radius:999px;font-weight:700;cursor:pointer;border:2px solid;font-size:16px}
+.dbtn.n{border-color:var(--no);color:var(--no);background:var(--bg)}
+.dbtn.y{border-color:var(--ok);background:var(--ok);color:#fff}
+.dfb{margin-top:12px;min-height:3.2em;text-align:center}
+.cnt2{text-align:center;font-weight:700;font-variant-numeric:tabular-nums;color:var(--mut);font-size:15px}
+.crit{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.crit span{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--bg);border:1.5px solid var(--sc);font-weight:600;font-size:15px}
+.crit svg{width:16px;height:16px;fill:var(--sc)}
+.lcard{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:14px}
+.lfig{height:210px}
+.lc{fill:var(--bg);stroke:var(--sc);stroke-width:2.5}.lc2{fill:var(--sc)}
+.lt{text-anchor:middle;dominant-baseline:central;font-family:var(--fd);font-weight:800;font-size:18px;fill:var(--ink)}
+.lt2{fill:#fff}
+.la{fill:none;stroke:var(--sc);stroke-width:2.5}
+.lw{text-anchor:middle;font-size:15px;font-weight:600;fill:var(--mut)}
+.mk{fill:var(--sc)}.tok{fill:var(--gold)}
+.chal{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+.chal label{display:flex;gap:12px;align-items:center;padding:8px 12px;border-radius:14px;background:var(--bg);border:1px solid var(--line);cursor:pointer;min-height:48px;line-height:1.35;font-size:16px}
+.chal input{width:22px;height:22px;accent-color:var(--sc);flex:none}
+.chal input:checked+span{text-decoration:line-through;text-decoration-color:var(--sc);color:var(--mut)}
+.esma{background:var(--sc);color:#fff;border-radius:20px;padding:18px 20px;margin-bottom:14px}
+.esma .ar{font-size:42px;line-height:1.35;margin:0}
+.esma h3{margin-bottom:6px}
+.esma .ref{color:#e6dcef}.esma .ico{fill:#fff}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pc{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.pc .ar{font-size:36px;line-height:1.35;color:var(--scd);margin:0}
+.pc h3{font-size:20px}
+.pc .org{font-weight:600;color:var(--mut);font-size:14px;margin-bottom:6px}
+.pc p:last-child{margin:0}
+.fin-band{background:#0f2160;color:#fff}
+.qwrap{max-width:860px;margin-inline:auto}
+.qtop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-weight:600}
+.qchips{display:flex;gap:8px}
+.qchips span{background:rgba(255,255,255,.12);border-radius:999px;padding:4px 12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.qtimer{height:12px;background:rgba(255,255,255,.16);border-radius:9px;overflow:hidden;margin:12px 0 4px}
+.qtimer i{display:block;height:100%;width:100%;background:var(--gold);border-radius:9px}
+.qtimer i.low{background:#ff7a68}
+.qq{font-family:var(--fd);font-size:clamp(24px,3vw,32px);font-weight:800;line-height:1.25;margin:10px 0 18px}
+[dir=rtl] .qq{line-height:1.6}
+.qgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.qa{display:flex;align-items:center;gap:12px;min-height:78px;padding:12px 16px;border-radius:18px;border:0;cursor:pointer;color:#fff;font-size:17px;font-weight:600;text-align:start;line-height:1.35;box-shadow:inset 0 -5px 0 rgba(0,0,0,.22);transition:opacity .2s,transform .15s}
+.qa:hover:not(:disabled){transform:translateY(-2px)}
+.qa svg{width:30px;height:30px;flex:none;fill:#fff}
+.qa:disabled{cursor:default}
+.qa0{background:#c9412f}.qa1{background:#2f5be0}.qa2{background:#a8791f}.qa3{background:#1d8a5e}
+.qa.dim{opacity:.32}
+.qa.cor{outline:4px solid #fff;outline-offset:2px}
+.qa .yt{margin-inline-start:auto;font-size:13px;background:rgba(0,0,0,.28);border-radius:999px;padding:2px 10px;white-space:nowrap}
+.qfb{margin-top:16px;background:rgba(255,255,255,.1);border-radius:18px;padding:14px 18px}
+.qfb b{font-size:19px}
+.qintro{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:24px;padding:clamp(20px,3vw,32px)}
+.qintro p{color:#d2dbf7;max-width:60ch}
+.qend .score{font-family:var(--fd);font-size:clamp(44px,7vw,72px);font-weight:800;line-height:1.05;color:var(--gold);margin:6px 0 10px}
+.qend ul{padding-inline-start:20px;color:#d2dbf7}
+.qend li{margin-bottom:6px}
+.comp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;background:#fff;color:#0f1b47;border-radius:24px;padding:22px;margin-top:22px;border:4px solid var(--gold)}
+.comp svg{width:120px;height:120px}
+.comp h3{font-size:28px}
+.comp label{display:block;font-size:14px;font-weight:600;margin-top:10px}
+.comp input{font:inherit;font-size:16px;padding:10px 14px;border-radius:12px;border:2px solid #c9d2ec;width:min(100%,280px);margin-top:4px;color:#0f1b47;background:#fff}
+.owner{font-weight:700;margin:8px 0 0;min-height:1.6em}
+.foot{background:var(--hero);color:#d2dbf7;font-size:15px}
+.foot p{max-width:80ch}
+.foot b{color:#fff}
+.foot .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+.toast{position:fixed;inset-inline:0;bottom:16px;margin-inline:auto;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:600;z-index:40;transform:translateY(160%);transition:transform .35s cubic-bezier(.2,0,0,1);text-align:center}
+.toast.on{transform:none}
+@media(max-width:860px){.two,.hgrid{grid-template-columns:minmax(0,1fr)}.hfig{max-height:520px}}
+@media(max-width:600px){.sthg{grid-template-columns:minmax(0,1fr)}.big{order:-1;font-size:64px}.big.long{font-size:46px}.flips,.pair{grid-template-columns:minmax(0,1fr)}.flip,.fin{min-height:124px}.qgrid{grid-template-columns:minmax(0,1fr)}.qa{min-height:62px}.comp{grid-template-columns:minmax(0,1fr)}.comp svg{width:90px;height:90px}.hunt .chip .ar{font-size:24px}.slot{padding:4px 4px}.slot .ar{font-size:32px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+/* ---- Esmâ ve Sıfatlar eklemeleri ---- */
+/* ---------- giriş sayfası ---------- */
+.cover{min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;gap:24px;padding:clamp(24px,5vw,56px) max(5vw,16px);background:radial-gradient(120% 90% at 50% 38%,#2a45a0 0%,var(--hero) 55%,#0c1c52 100%);color:#fff;text-align:center;position:relative;overflow:hidden}
+.cover::before{content:"";position:absolute;inset:14px;border:1px solid rgba(224,180,76,.45);border-radius:22px;pointer-events:none}
+.cv-top{font-size:clamp(13px,1.6vw,16px);letter-spacing:.18em;text-transform:uppercase;color:#d2dbf7;font-weight:600;margin:8px 0 0}
+.cv-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.cv-orn{width:clamp(96px,16vw,150px);height:auto;margin-bottom:6px}
+.cv-ders{font-family:var(--fd);font-size:clamp(20px,2.8vw,30px);font-weight:700;color:var(--gold);margin:0}
+.cv-unite{font-size:15px;color:#b9c6ee;margin:0;font-weight:500}
+.cv-rule{width:72px;height:2px;background:var(--gold);opacity:.7;margin:8px auto;border:0}
+.cover h1{font-size:clamp(38px,6.4vw,72px);max-width:16ch;margin:0 auto}
+.cv-bot{display:flex;flex-direction:column;align-items:center;gap:16px}
+.cv-teacher{margin:0;font-size:15px;color:#b9c6ee}
+.cv-teacher b{display:block;font-family:var(--fd);font-size:clamp(22px,2.6vw,28px);color:#fff;font-weight:700;letter-spacing:.01em}
+.cover .btn{min-width:220px}
+.hh{font-size:clamp(34px,5vw,56px)}
+.school{font-family:"Great Vibes",cursive;font-size:clamp(30px,5.4vw,52px);line-height:1.15;color:var(--gold);margin:0 0 4px;font-weight:400}
+.course{color:#b9c6ee;font-size:15px;font-weight:600;margin:0 0 14px;letter-spacing:.01em}
+.big.tr{font-family:var(--fd);font-weight:800;font-size:clamp(34px,4.6vw,60px);line-height:1.05;text-align:end;max-width:9em}
+.terms .ar{font-size:18px}
+.ex2{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:12px 16px;margin:0 0 14px;display:grid;gap:6px}
+.ex2>div{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);align-items:center;gap:6px}
+.ex2>div span{color:var(--mut)}
+.ex2>div i{font-style:normal;color:var(--sc);font-weight:700;text-align:center}
+.ex2>div b{color:var(--scd)}
+.exh{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);margin:2px 0 0;font-size:13px;font-weight:700;color:var(--mut);border-top:1px solid var(--line);padding-top:6px}
+.exh span:last-child{grid-column:3}
+.pair{margin-bottom:14px}
+.lcard.rule{border:2px solid var(--sc);background:var(--bg)}
+.tree{margin:6px 0 16px}
+.troot{width:max-content;max-width:100%;margin:0 auto;background:var(--sc);color:#fff;font-family:var(--fd);font-weight:800;font-size:20px;padding:8px 22px;border-radius:999px;position:relative}
+.tkids{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:22px;position:relative}
+.tkids::before{content:"";position:absolute;top:-12px;left:16.66%;right:16.66%;height:12px;border:2px solid var(--sc);border-bottom:0;border-radius:10px 10px 0 0}
+.tkids::after{content:"";position:absolute;top:-22px;left:50%;height:10px;border-left:2px solid var(--sc)}
+.tk{background:var(--bg);border:1.5px solid var(--line);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:1.35}
+.tk b{font-size:16px;color:var(--scd)}
+.tk span{color:var(--mut)}
+.tk em{font-style:normal;font-size:12px;font-weight:700;color:var(--mut);margin-top:auto}
+.tk.on{border:2px solid var(--sc);box-shadow:0 5px 0 -1px color-mix(in srgb,var(--sc) 35%,transparent)}
+.tsub{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.tsub span{background:var(--sc);color:#fff;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:700}
+.ztab{display:grid;gap:8px;margin-bottom:14px}
+.ztab>div{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:10px 14px;position:relative}
+.ztab>div>b{font-size:17px;color:var(--scd)}
+.ztab .zk{float:right;font-size:12px;font-weight:700;background:var(--tint);color:var(--scd);border-radius:999px;padding:2px 10px}
+.ztab p{margin:4px 0 0;font-size:15px;line-height:1.5}
+.sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.sgrid span{font-size:13.5px;line-height:1.35;background:var(--tint);border-radius:12px;padding:6px 10px;color:var(--mut)}
+.sgrid b{display:block;font-size:15px;color:var(--ink)}
+.grp{display:grid;gap:10px;margin-bottom:14px}
+.grp.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.gc{background:var(--bg);border:1px solid var(--line);border-top:5px solid var(--sc);border-radius:16px;padding:12px 14px}
+.gc h3{font-size:19px;color:var(--scd)}
+.gc .small{margin:2px 0 6px}
+.gc ul{margin:0;padding-inline-start:18px;font-size:15px;line-height:1.5}
+.gc li b{color:var(--ink)}
+.bins .bk{font-family:var(--fd);font-size:22px;font-weight:800;color:var(--sc)}
+.mopts{display:grid;gap:8px;margin:6px 0 8px}
+.mo{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;padding:10px 14px;border-radius:14px;border:2px solid var(--line);background:var(--bg);cursor:pointer;min-height:50px;color:var(--ink)}
+.mo .mn{font-weight:700;font-size:17px}
+.mo .me{font-size:14px;line-height:1.4;color:var(--mut)}
+.mo.on{border-color:var(--sc);background:var(--tint)}
+.mo.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,var(--bg))}
+.mo.ok .mn{color:var(--ok)}
+.mo.bad{border-color:var(--no);background:color-mix(in srgb,var(--no) 8%,var(--bg))}
+.mo.bad .mn{color:var(--no)}
+.mo.miss{border-style:dashed;border-color:var(--ok)}
+.mo.dim{opacity:.75}
+.mo:disabled{cursor:default}
+.mtch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.mcol{display:grid;gap:8px;align-content:start}
+.mch{margin:0;font-weight:700;color:var(--mut);font-size:14px;text-align:center}
+.mt{min-height:50px;border-radius:14px;border:2px solid var(--line);background:var(--bg);cursor:pointer;font-weight:700;font-size:17px;color:var(--ink);box-shadow:0 4px 0 var(--line)}
+.mt.sel{border-color:var(--sc);background:var(--tint);box-shadow:0 4px 0 var(--sc)}
+.mt.got{background:var(--sc);border-color:var(--sc);color:#fff;box-shadow:none;opacity:.9}
+.bonus{margin-top:16px;border-top:2px dashed var(--line);padding-top:14px}
+.bq{font-family:var(--fd);font-size:21px;font-weight:800;line-height:1.25;margin:0 0 6px}
+.root{flex-wrap:wrap}
+.verses{display:grid;gap:10px}
+.vs{background:var(--tint);border-radius:16px;padding:12px 14px}
+.vs p{margin:0;font-size:16px;line-height:2.1}
+.vs .vref{font-size:13px;color:var(--mut);font-weight:700;text-align:end;line-height:1.4;margin-top:4px}
+.vw{display:inline;font:inherit;line-height:1.5;padding:2px 8px;border-radius:10px;border:1.5px dashed color-mix(in srgb,var(--sc) 60%,transparent);background:var(--bg);cursor:pointer;color:var(--ink)}
+.vw.got{background:var(--sc);border:1.5px solid var(--sc);color:#fff;cursor:default}
+.vw.got small{font-size:12px;font-weight:700;background:rgba(255,255,255,.25);border-radius:999px;padding:0 6px;margin-inline-start:6px}
+.vw.no{border-color:var(--no);border-style:solid;opacity:.55}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.steps span{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--card);color:var(--mut)}
+.steps span.on{background:var(--sc);color:#fff}
+.steps span.ok{background:color-mix(in srgb,var(--sc) 20%,var(--bg));color:var(--scd)}
+.ph{margin:6px 0 10px;border-radius:18px;overflow:hidden;aspect-ratio:3/2;background:var(--card)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.popts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.phb{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px;border-radius:16px;border:2px solid var(--sc);background:var(--bg);cursor:pointer;min-height:58px;color:var(--ink);text-align:center;box-shadow:0 4px 0 color-mix(in srgb,var(--sc) 35%,transparent)}
+.phb b{font-size:19px}
+.phb span{font-size:14px;line-height:1.4;color:var(--mut)}
+.phb.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,var(--bg));box-shadow:none}
+.phb.ok b{color:var(--ok)}
+.phb.bad{border-color:var(--no);background:color-mix(in srgb,var(--no) 8%,var(--bg));box-shadow:none}
+.phb.bad b{color:var(--no)}
+.phb.dim{border-color:var(--line);box-shadow:none}
+.phb:disabled{cursor:default}
+.mkr{display:flex;align-items:center;gap:12px;background:var(--tint);border-radius:16px;padding:10px 14px;margin:8px 0}
+.mki{font-size:40px;line-height:1}
+.note2{font-size:14px;background:var(--card);border-radius:12px;padding:8px 12px;color:var(--mut)}
+.hay{display:grid;gap:8px}
+.hy{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;padding:10px 14px;border-radius:14px;border:2px solid var(--line);background:var(--bg);cursor:pointer;color:var(--ink)}
+.hy b{color:var(--scd);font-size:17px}
+.hy:hover{border-color:var(--sc)}
+.pledge{background:var(--sc);color:#fff;border-radius:20px;padding:18px 20px;text-align:center;margin-bottom:12px}
+.pledge .dl{color:rgba(255,255,255,.85)}
+.pledge .pn{font-family:var(--fd);font-size:34px;font-weight:800;margin:0}
+.pledge .ps{margin:6px 0 0;font-size:17px}
+.blist{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.blist span{background:rgba(255,255,255,.12);border-radius:999px;padding:3px 12px;font-size:14px}
+.badge{display:flex;align-items:center;gap:16px}
+.badge .bi{font-size:72px;line-height:1}
+.badge .bl{margin:0;font-size:14px;font-weight:700;color:var(--gold)}
+.badge p{margin:4px 0 0}
+.rev{padding-inline-start:0;list-style:none;display:grid;gap:8px;color:#d2dbf7}
+.rev li{background:rgba(255,255,255,.07);border-radius:14px;padding:10px 14px;border-inline-start:5px solid #ff7a68;margin:0}
+.rev li.ok{border-inline-start-color:#3fd1c8}
+.rev p{margin:0 0 4px;font-size:15px;color:#d2dbf7}
+.rev .rq{font-weight:700;color:#fff}
+.stu{background:rgba(255,255,255,.08);border-radius:16px;padding:12px 14px;margin:0 0 14px}.stu label{display:block;font-size:14px;font-weight:600;color:#d2dbf7;margin-top:6px}.stu input{display:block;width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:#fff;color:#0f1b47;margin-top:4px}.stu2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sendst{font-weight:600;min-height:1.4em}.sendst.good{color:#3fd1c8}.sendst.bad{color:#ff9c8c}
+.rev .re{font-size:14px;opacity:.85;margin:0}
+@media(max-width:600px){.big.tr{order:-1;font-size:40px;text-align:start}.tkids{grid-template-columns:minmax(0,1fr);gap:8px;padding-inline-start:18px}.tkids::before{top:-10px;bottom:24px;left:6px;right:auto;width:0;height:auto;border:0;border-left:2px solid var(--sc);border-radius:0}.tkids::after{display:none}.tk{position:relative}.tk::before{content:"";position:absolute;left:-12px;top:20px;width:12px;border-top:2px solid var(--sc)}.grp.g2{grid-template-columns:minmax(0,1fr)}.sgrid{grid-template-columns:minmax(0,1fr)}.popts{grid-template-columns:minmax(0,1fr)}.badge .bi{font-size:56px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="pt" width="28" height="28" patternUnits="userSpaceOnUse"><g id="ptg"></g></pattern></defs></svg>
+
+<section class="cover" id="cover" aria-label="Giriş">
+  <p class="cv-top" data-t="okul"></p>
+  <div class="cv-mid">
+    <svg class="cv-orn" id="cvOrn" viewBox="0 0 120 120" aria-hidden="true"></svg>
+    <p class="cv-ders" data-t="ders"></p>
+    <p class="cv-unite" data-t="unite"></p>
+    <hr class="cv-rule">
+    <h1 data-t="title"></h1>
+  </div>
+  <div class="cv-bot">
+    <p class="cv-teacher"><span data-t="ogrLbl"></span><b data-t="ogretmen"></b></p>
+    <a class="btn gold" href="#top" data-t="enter"></a>
+  </div>
+</section>
+
+<nav class="hud" aria-label="İlerleme">
+  <a class="hmini" href="#top" id="hMini"><svg id="mini" viewBox="0 0 44 44" aria-hidden="true"></svg><span id="hStars"></span></a>
+  <span class="hpts"><b id="hPts">0</b> <span data-t="pts">puan</span></span>
+</nav>
+
+<header class="hero band" id="top">
+  <div class="wrap">
+    <h2 class="hh" data-t="title"></h2>
+    <p class="sub" data-t="sub"></p>
+    <div class="hgrid">
+      <div class="fig hfig" id="hBox"><svg id="hSvg" role="group" aria-label="Şemse"></svg></div>
+      <div class="log">
+        <h2 data-t="log">Görev listesi</h2>
+        <ol id="logList"></ol>
+        <a class="btn gold" href="#s-marifet" data-t="start"></a>
+      </div>
+    </div>
+  </div>
+</header>
+<svg class="brd" aria-hidden="true"><rect width="100%" height="100%" fill="url(#pt)"/></svg>
+
+<main id="main"></main>
+
+<svg class="brd" aria-hidden="true"><rect width="100%" height="100%" fill="url(#pt)"/></svg>
+<footer class="foot band">
+  <div class="wrap">
+    <p><b>Kabataş Mesleki ve Teknik Anadolu Lisesi</b> · <span data-t="foot1"></span></p>
+    <p data-t="foot2"></p>
+    <p data-t="foot3"></p>
+    <div id="resetBox"></div>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+/* ================= TEXTS ================= */
+const U={
+title:"İhlas ve Doğruluk",
+okul:"Kabataş Mesleki ve Teknik Anadolu Lisesi",
+ders:"Peygamberimizin Hayatı",
+unite:"Riyâzü's-Sâlihîn'den Dersler · 1",
+ogrLbl:"Ders öğretmeni",
+ogretmen:"Ali Sertaç Açıcı",
+enter:"Derse gir",
+sub:"İmam Nevevî'nin Riyâzü's-Sâlihîn'i ihlas babıyla açılır, hemen ardından doğruluk (sıdk) gelir. Bu derste ikisini Peygamberimizin hayatından sahnelerle okuyacaksın: işin görünmeyen yüzü niyet, görünen yüzü doğruluk. Yedi durak, bir final.",
+start:"Derse başla",
+cont:"Kaldığın yerden devam et",
+retry:"Finali yeniden oyna",
+log:"Görev listesi",
+pts:"puan",
+done:"Tamamlandı",
+todo:"Bekliyor",
+newStar:"Yeni yıldız",
+def:"Tanım",
+again:"Baştan oyna",
+right:"Doğru.",
+wrong:"Yanlış.",
+next:"Devam",
+dkHint:"Kartı sağa ya da sola kaydır. Düğmeleri de kullanabilirsin. Kartlar bilerek ince seçildi; acele etme.",
+dkDone:"{n} kartın {c} tanesini doğru değerlendirdin.",
+soHint:"Her sahne Peygamberimizin hayatından. Öne çıkan ahlak ihlas mı, yoksa sıdk mı? Doğru kutuya gönder.",
+binA:"İhlas: niyeti Allah için arındırmak",
+binB:"Sıdk: söz, iş ve özün doğru olması",
+bkA:"Niyet",
+bkB:"Doğruluk",
+soA0:"Tekrar düşün: burada öne çıkan, işin kimin için yapıldığı, yani niyet.",
+soA1:"Tekrar düşün: burada öne çıkan, sözün ve davranışın gerçeğe uygunluğu, yani doğruluk.",
+soDone:"Sekiz sahnenin hepsi yerinde. İhlas niyeti, sıdk davranışı doğrultur; Peygamberimizin hayatında ikisi hiç ayrılmaz.",
+chGroup:"9. sınıf grubu",
+chMembers:"Emre, Zeynep, Mert, sen",
+trust:"Güven",
+chHint:"Gruba ne yazarsın? En isabetli cevabı bul.",
+chEnd:"Doğruluk karşımızdakinin tavrına ya da işin “küçüklüğüne” göre değişmez. Peygamberimiz, kendisine yalan söyleyenlere bile yalanla karşılık vermedi.",
+maL:"Sahne",
+maR:"Yaşanan",
+maHint:"Soldan bir sahneye, sağdan o sahnede yaşanana dokun.",
+maWrong:"Bu ikisi aynı sahneye ait değil. Ders anlatımına bir göz at.",
+maDone:"Altı sahnenin hepsi eşleşti. Dostu da düşmanı da aynı şeyi söylüyordu: O, el-Emîn'dir.",
+mlCheck:"Kontrol et",
+mlRetry:"Yeniden dene",
+mlPick:"Doğru olanların hepsini seç, sonra kontrol et.",
+mlOk:"Tam isabet! Doğru seçenekleri eksiksiz buldun.",
+mlBad:"Henüz değil. Açıklamaları oku, sonra yeniden dene.",
+bonusT:"Bonus soru",
+veHint:"Âyette ve hadiste ibadetin iç yüzünü, yani niyet ve ihlası anlatan ifadelere dokun.",
+veWrong:"“{w}” niyeti ya da ihlası anlatmıyor. {e}",
+veStart:"Bir ifadeye dokun.",
+veDone:"Hepsini buldun. Âyet ibadetin kime yapılacağını, hadis amelin değerini neyin belirlediğini söylüyor: niyet.",
+diHint:"Her seçim hikâyeyi başka bir yere götürür. Bir sonuca ulaşınca geri dönüp öteki yolları da deneyebilirsin.",
+diEnds:"Bulduğun sonuç: {c}/{n}",
+diAgain:"Başka bir yolu dene",
+finalNm:"Final",
+finalH:"Final: on soru, otuzar saniye",
+finalMt:"Rozetini kazan",
+rules:"Sorular ezber değil, yorum ister; her birini dikkatle oku. Her soruda tek hakkın var: bir şıkka dokunduğun an cevabın kilitlenir. Doğru cevaplar, puanın ve rozetin sınavın sonunda açıklanır. Hızlı ve doğru cevap daha çok puan getirir.",
+startQuiz:"Finale başla",
+qLbl:"Soru {i}/10",
+locked:"Cevabın kaydedildi",
+timeUp:"Süre doldu",
+best:"En iyi skorun",
+resLine:"10 sorudan {c} doğru",
+yours:"Senin cevabın",
+corr:"Doğru cevap",
+noAns:"Cevap verilmedi",
+review:"Soru soru sonuçların",
+goldToast:"Çerçeve altınlandı!",
+comp:"Şemsen tamamlandı",
+compTxt:"Yedi durağın hepsi yerli yerinde, çerçeve altınla kaplı.",
+yourName:"Adını yaz",
+owner:"Şemse sahibi:",
+reset:"İlerlemeyi sıfırla",
+resetQ:"Bütün yıldızlar, puanlar ve seçimler silinsin mi?",
+resetYes:"Evet, sıfırla",
+cancel:"Vazgeç",
+heroLbl:"Şemse: ortada niyet, çevresinde altı durak",
+foot1:"9. sınıf Peygamberimizin Hayatı dersi için etkileşimli çalışma · Riyâzü's-Sâlihîn serisi, 1. ders (yaklaşık 30 dakika).",
+foot2:"Hadisler İmam Nevevî'nin Riyâzü's-Sâlihîn'indeki İhlas (1. bab) ve Sıdk (4. bab) bablarından seçildi. Hadis metinleri ders klasöründeki siyer kaynaklarıyla (Adem Apak, Siyer-i Nebi; Osman Nuri Topbaş, Hz. Muhammed Mustafa) karşılaştırıldı. Âyet mealleri Diyanet mealidir. Siyer sahneleri (Kâbe hakemliği, Safâ tepesi, Hicret gecesi, Herakleios'un soruları, Medine çarşısı) ve öğrenci senaryoları açıklama amacıyla eklendi; senaryolardaki öğrenciler kurgusaldır.",
+foot3:"İlerlemen yalnızca bu cihazda saklanır."
+};
+
+/* ---------- stations ---------- */
+const ST=[
+{id:"niyet",c:"#a8791f",ds:"1. bölüm · İhlas",ar:"النية",ok:"niyet",mis:"verse",
+ nm:"Niyet",
+ h:"İşin görünmeyen yüzü",
+ mt:"Âyet ve hadiste niyeti ve ihlası anlatan ifadeleri bul"},
+{id:"kalp",c:"#2449c4",ds:"1. bölüm · İhlas",ar:"الإخلاص",ok:"ihlâs",mis:"deck",
+ nm:"Kalbe Bakılır",
+ h:"İhlas ile gösteriş arasındaki ince çizgi",
+ mt:"Her durumu tart: ihlasa mı yakın, gösterişe mi kayıyor?",
+ yes:"İhlasa yakın",no:"Gösterişe kayıyor"},
+{id:"emin",c:"#1f7550",ds:"2. bölüm · Sıdk",ar:"الأمين",ok:"el-Emîn",mis:"match",
+ nm:"el-Emîn",
+ h:"Dostu da düşmanı da aynı şeyi söyledi",
+ mt:"Siyerden her sahneyi, o sahnede yaşananla eşleştir"},
+{id:"yol",c:"#0e7f79",ds:"2. bölüm · Sıdk",ar:"الصدق",ok:"sıdk",mis:"dil",
+ nm:"Doğruluk Bir Yoldur",
+ h:"Bir cevap, arkasından gelen bütün yolu belirler",
+ mt:"Hikâyeyi sen yönet, sonuçlarını gör"},
+{id:"vicdan",c:"#9b2c3a",ds:"2. bölüm · Sıdk",mis:"chat",
+ nm:"İçin Rahat mı?",
+ h:"Doğruluk huzurdur, yalan şüphedir",
+ mt:"Sınıf grubunda en isabetli cevabı ver"},
+{id:"carsi",c:"#5e3577",ds:"2. bölüm · Sıdk",mis:"deck",
+ nm:"Islak Buğday",
+ h:"Aldatmanın kılık değiştirmiş hâlleri",
+ mt:"Her durumu tart: doğruluk mu, aldatma mı?",
+ yes:"Doğruluk",no:"Aldatma"},
+{id:"usve",c:"#c0561b",ds:"Sentez",ar:"أسوة حسنة",ok:"üsve-i hasene",mis:"sort",
+ nm:"En Güzel Örnek",
+ h:"İhlas ve sıdk Peygamberimizin hayatında",
+ mt:"Her sahneyi doğru kutuya gönder"}
+];
+
+/* hero tiles: ring order + centre (index 6) */
+const TILE=[
+{st:"kalp",l:"Kalbe Bakılır",c:"#3a63e0"},
+{st:"emin",l:"el-Emîn",c:"#23865c"},
+{st:"yol",l:"Doğruluk Yolu",c:"#13a39c"},
+{st:"vicdan",l:"İçin Rahat mı?",c:"#b8384a"},
+{st:"carsi",l:"Islak Buğday",c:"#7a4596"},
+{st:"usve",l:"En Güzel Örnek",c:"#dd6a2b"},
+{st:"niyet",l:"Niyet",c:"#c99a2e"}];
+
+/* ---------- mission content ---------- */
+const D={
+deck:{
+ kalp:[
+  {t:"Zeynep camide namazını uzun ve özenle kılıyor; evde tek başınayken aceleye getiriyor.",a:1,e:"İbadetin özeni bakanların varlığına göre değişiyorsa kalp, Allah'tan çok insanlara dönmüş demektir."},
+  {t:"Mert yaptığı bir iyilikten sonra insanlar onu övünce içten içe seviniyor. Ama iyiliği yaparken aklında övgü yoktu.",a:0,e:"Sonradan gelen övgüye sevinmek ihlası bozmaz. Peygamberimiz böyle bir övgüyü “müminin peşin müjdesi” diye nitelemiştir (Müslim, Birr, 166)."},
+  {t:"Emre öğretmen sınıftayken yerdeki çöpleri topluyor; öğretmen çıkınca aynı çöplere bakmıyor bile.",a:1,e:"Davranış, onu görecek kişiye bağlıysa amaç iyilik değil, görünmektir."},
+  {t:"Okulun yardım kampanyasında öğrenci, bağışını kendi adıyla değil, sınıfının adıyla yaptırıyor; amacı başkalarını da teşvik etmek.",a:0,e:"İyiliğin duyulması tek başına gösteriş değildir. Ölçü, öne çıkarılan şeyin kendisi mi, iyilik mi olduğudur."},
+  {t:"Başkanlık seçiminden iki hafta önce herkese yardımsever davranmaya başlayan öğrenci, seçimden sonra bu ilgiyi bırakıyor.",a:1,e:"İyilik bir hedefe ulaşmanın aracı hâline gelince niyet başka bir yere kaymış olur."},
+  {t:"Kimse beğenmeyecek, kimse teşekkür etmeyecek olsa da öğrenci her hafta yaşlı komşusunun pazar alışverişini taşıyor.",a:0,e:"Karşılık beklemeden süren iyilik, ihlasın en açık işaretlerindendir."},
+  {t:"Sosyal medyada “kimse görmesin” notuyla, yüzü görünmeyecek şekilde yardım videosu paylaşılıyor ve beğeni sayısı sık sık kontrol ediliyor.",a:1,e:"Söz gizlilikten bahsetse de beğeniyi takip etmek kalbin hâlâ insanların takdirinde olduğunu gösterir. Burada ölçü sözde değil, kalptedir."},
+  {t:"Arkadaşları dalga geçse de öğrenci namaz vaktinde sessizce mescide gidiyor.",a:0,e:"İnsanların takdirinden çok Allah'ın rızasını gözetmek, ihlasın ta kendisidir."}],
+ carsi:[
+  {t:"İkinci el telefonunu satarken ekrandaki küçük çiziği ilanda açıkça yazıyor.",a:0,e:"Kusuru açıklamak sıdktır. Peygamberimiz, doğru söyleyip kusuru açıklayan alıcı ile satıcının alışverişinin bereketli olacağını bildirmiştir (Buhârî, Büyû, 19)."},
+  {t:"Satacağı ürünün fotoğrafına filtre uygulayıp rengini olduğundan canlı gösteriyor. “Herkes yapıyor” diyor.",a:1,e:"Islak buğdayı alta saklamakla kusuru filtreyle gizlemek arasında öz bakımından fark yoktur."},
+  {t:"Hiç katkısı olmayan arkadaşının adını, üzülmesin diye grup ödevinin kapağında bırakıyor ve öğretmene bir şey söylemiyor.",a:1,e:"Merhamet niyeti güzel, ama emeği olmayana emek yazmak öğretmeni yanıltır. Doğrusu arkadaşını işe katmak ya da durumu açıklamaktır."},
+  {t:"Öğretmen yanlışlıkla notunu yüksek hesaplamış. Öğrenci gidip bunu kendisi söylüyor.",a:0,e:"Kimse fark etmeyecek olsa da hakkı olmayanı istememek sıdkın en zor ama en değerli hâlidir."},
+  {t:"İndirim kazanmak için hiç denemediği bir ürüne beş yıldızlı övgü dolu yorum yazıyor.",a:1,e:"Yorumu okuyan herkes yanıltılır. Küçük bir indirim için başkalarını aldatmış olur."},
+  {t:"Kasada fazla para üstü aldığını evde fark edip ertesi gün iade ediyor.",a:0,e:"Hata karşı tarafta da olsa, kendine ait olmayanı geri vermek emanete ve doğruluğa sadakattir."},
+  {t:"Gerçekte hasta olmadığı hâlde “hastaydım” diyerek devamsızlığını sildirmeye çalışıyor.",a:1,e:"Kendine fayda, kimseye zarar yok gibi görünse de bu, söz yoluyla yapılmış bir aldatmadır."}]},
+sort:[
+ {t:"Kendisine “Davandan vazgeç, seni Mekke'ye hükümdar yapalım” teklifini reddetmesi",a:0},
+ {t:"Safâ tepesinde “Size yalan söylediğimi hiç duydunuz mu?” diye sorabilmesi",a:1},
+ {t:"Gece kimse görmezken ayakları şişinceye kadar namaz kılması",a:0},
+ {t:"Şaka yaparken bile yalnızca doğruyu söylemesi",a:1},
+ {t:"Hicretin değerini “Kimin hicreti Allah ve Resulü içinse…” diyerek niyete bağlaması",a:0},
+ {t:"Kendisini öldürmeye gelenlerin emanetlerini bile sahiplerine iade ettirmesi",a:1},
+ {t:"Sağ elin verdiğini sol elin bilmeyeceği şekilde gizlice sadaka vereni övmesi",a:0},
+ {t:"Çarşıda kusurlu malı alta gizleyen satıcıyı uyarması",a:1}],
+chat:[
+ {who:"Zeynep",q:"Annem “ders çalışıyor musun” dedi, oyundaydım, “evet” dedim. Küçük bir yalan, kimseye zararı yok 🤷",
+  o:[{g:1,t:"Yalanın küçüğü alışkanlığın başlangıcı. Peygamberimiz bir çocuğa “Gel, sana bir şey vereceğim” deyip vermemeyi bile yalan saymış.",e:"Peygamberimiz, çocuğuna bir şey vereceğini söyleyen anneye, vermeseydi bunun yalan olarak yazılacağını söylemiştir (Ebû Dâvûd, Edeb, 80). Yalanın küçüğü yoktur."},
+   {t:"Haklısın, annenin üzülmemesi için söylenmiş bir yalan sayılır.",e:"Söylenen yalan anneyi korumuyor, gerçeği ondan saklıyor. Üstelik güveni sessizce aşındırır."},
+   {t:"Önemli olan sonunda ders çalışman, gerisi detay.",e:"Sonradan ders çalışmak, söylenen yalanı doğruya çevirmez."}]},
+ {who:"Emre",q:"Yarın sınavda yan yana oturalım, sen göster ben bakarım. Arkadaşlık bunu gerektirir 😎",
+  o:[{t:"Tamam, ama sadece bu seferlik.",e:"“Sadece bu seferlik” en çok tekrarlanan cümledir. Doğruluk istisna kabul etmez."},
+   {g:1,t:"Kopyaya yokum ama bu akşam birlikte çalışalım, anlamadığın yeri anlatayım.",e:"Gerçek arkadaşlık arkadaşını yanlışa ortak etmek değil, iyiliğe taşımaktır. “Bizi aldatan bizden değildir” uyarısı aldatmanın her türünü kapsayan bir ilke olarak anlaşılır."},
+   {t:"Görürlerse ikimiz de yanarız, riskli.",e:"Bu cevap kopyayı yanlış olduğu için değil, yakalanma ihtimali yüzünden reddediyor. Ölçü görülmek değil, doğruluktur."}]},
+ {who:"Mert",q:"Biri benim hakkımda yalan yaymış. Ben de onun hakkında biraz abartılı bir şey yazsam ödeşmiş oluruz.",
+  o:[{t:"Haklısın, o başlattı.",e:"Karşı tarafın yanlışı bizim yanlışımızı meşru kılmaz."},
+   {t:"Hiçbir şey yapma, sessiz kal ve unut.",e:"Haksızlığa uğrayan hakkını arayabilir. Yanlış olan, hakkı ararken yalana başvurmaktır."},
+   {g:1,t:"Gerçeği açıkça anlat ama yalanla karşılık verme. Peygamberimiz “Sana hainlik edene hainlik etme” diyor.",e:"Peygamberimiz, “Sana emanet bırakana emanetini öde, sana hainlik edene hainlik etme” buyurmuştur (Ebû Dâvûd, Büyû, 79; Tirmizî, Büyû, 38). Doğruluk karşı tarafın tavrına göre değişmez."}]}],
+match:[
+ {s:"Kâbe'nin tamiri ve Hacerü'l-Esved",n:"Kabileler “el-Emîn geldi, onun hakemliğine razıyız” dedi"},
+ {s:"Safâ tepesindeki çağrı",n:"“Senin yalan söylediğine hiç şahit olmadık” cevabı"},
+ {s:"Hicret gecesi",n:"Emanetler, sahiplerine verilsin diye Hz. Ali'ye bırakıldı"},
+ {s:"Hz. Hatice'nin kervanı",n:"Ticaretteki dürüstlüğü, sonradan evliliğe uzanan bir güven doğurdu"},
+ {s:"Herakleios'un soruları",n:"Henüz Müslüman olmayan Ebû Süfyân bile “Yalan söylediğini hiç görmedik” dedi"},
+ {s:"Medine çarşısındaki buğday yığını",n:"“Bizi aldatan bizden değildir” uyarısı"}],
+mOrd:[2,5,0,4,1,3],
+bonus:{q:"Peygamberimizin peygamberlikten önce “el-Emîn” diye tanınması, tebliği açısından neden önemlidir?",
+ o:[{n:"Ona karşı çıkanlar bile onu yalancılıkla suçlayamadı",ok:1,e:"Müşrikler ona şair, kâhin, sihirbaz dediler; ama “yalancı” diyebilecek bir örnek bulamadılar."},
+  {n:"Sıdk ve emanet bütün peygamberlerin ortak sıfatlarıdır",ok:1,e:"Peygamberlerin sıfatları sıdk, emanet, tebliğ, ismet ve fetânettir. Peygamberimiz bunları vahiyden önce de taşıyordu."},
+  {n:"Mesajın güvenilirliği, onu getirenin hayatıyla sınanabiliyordu",ok:1,e:"Kırk yıl yalan söylemeyen birinin Allah hakkında yalan söylemeyeceği, aklı olan herkesin görebileceği bir delildi."},
+  {n:"Mekkelilerin hepsinin hemen iman etmesini sağladı",ok:0,e:"Ona güvenmelerine rağmen çoğu iman etmedi. Bu da inkârın sebebinin yalan şüphesi değil, çıkar ve inat olduğunu gösterir."},
+  {n:"Ticarette rakiplerinden daha çok kazanmasını sağladı",ok:0,e:"Dürüstlüğü bir kazanç stratejisi değil, ahlakıydı. Konunun özü para değil, güvendir."}]},
+verse:[
+ {ref:"Beyyine, 5",p:["“Oysa onlar, ",{w:"doğruya yönelerek",n:"Hanîf: tek yöne dönmek",ok:1},", ",{w:"dini yalnız Allah'a has kılarak",n:"İhlas",ok:1}," O'na kulluk etmek, ",{w:"namazı kılmak",e:"Namaz bir ibadettir; burada sorulan, ibadetin hangi iç tutumla yapılacağı."}," ve zekâtı vermekle emrolunmuşlardı. Dosdoğru olan din de budur.”"]},
+ {ref:"Buhârî, Bed'ü'l-vahy, 1; Müslim, İmâre, 155 · Riyâzü's-Sâlihîn, 1",p:["“Ameller ancak ",{w:"niyetlere göredir",n:"Niyet",ok:1},". Herkese niyet ettiği şey vardır. Kimin ",{w:"hicreti",e:"Hicret bir eylemdir; hadis, aynı eylemin değerini niyetin belirlediğini söylüyor."}," ",{w:"Allah'a ve Resulüne ise",n:"İhlas: yalnız Allah rızası",ok:1},", onun hicreti Allah'a ve Resulünedir. Kimin hicreti de elde edeceği ",{w:"bir dünyalık",e:"Bu ifade ihlası değil, niyetin dünyaya kaymasını anlatıyor."}," veya evleneceği bir kadın için ise onun hicreti de ",{w:"hicret ettiği şeye göredir",n:"Karşılık niyete göre",ok:1},".”"]}],
+dil:{
+ n0:{t:"Teslim tarihine bir gece kala Mert, araştırma ödevinin yarısını yapay zekâya yazdırdı. Ertesi gün öğretmen ödevi çok beğeniyor ve sınıfın önünde soruyor: “Bunu tamamen kendin mi hazırladın?”",
+  o:[{t:"“Evet hocam, tamamen ben.”",to:"n1"},{t:"“Bir kısmında yapay zekâdan yardım aldım hocam.”",to:"e1"},{t:"“Çok uğraştım hocam,” deyip soruyu geçiştiriyor.",to:"n2"}]},
+ n1:{t:"Öğretmen ödevi örnek göstermek istiyor ve Mert'ten konuyu sınıfa anlatmasını istiyor. Sunumun ortasında Mert, ödevinde geçen bir kavramı açıklayamıyor. Bütün sınıf ona bakıyor.",
+  o:[{t:"“Heyecandan unuttum,” diyerek yeni bir bahane uyduruyor.",to:"e2"},{t:"Sunumu durdurup gerçeği söylüyor.",to:"e3"}]},
+ n2:{t:"Cevap teknik olarak yalan değil, çünkü Mert gerçekten uğraştı. Ama soruyu cevaplamadı. Akşam olunca içi rahat etmiyor.",
+  o:[{t:"Ertesi gün öğretmene gidip durumu açıklıyor.",to:"e4"},{t:"“Kimse fark etmedi, konu kapandı,” diyor.",to:"e5"}]},
+ e1:{end:1,good:1,h:"Sıdk: doğrudan doğruya",t:"Öğretmen notu biraz kırıyor ama dürüstlüğü için teşekkür ediyor ve kendi yazdığı bölümü geliştirmesi için süre veriyor. Mert hem notunu hem güvenini kurtardı.",r:"“Doğruluk iyiliğe götürür, iyilik cennete götürür. Kişi doğrulukta devam eder durursa nihayet Allah katında doğru olarak yazılır.” (Buhârî, Edeb, 69; Müslim, Birr, 103 · Riyâzü's-Sâlihîn, 54)"},
+ e2:{end:1,good:0,h:"Yalan yalanı doğurdu",t:"Bir yalanı korumak için ikincisi geldi. Öğretmen durumu sezdi; Mert'in bundan sonraki her ödevi şüpheyle okunacak. Kaybedilen artık not değil, güven.",r:"“Yalan kötülüğe iletir, kötülük ateşe götürür. Kişi yalan söylemeye devam ederse nihayet Allah katında yalancı olarak yazılır.” (Buhârî, Edeb, 69; Müslim, Birr, 103)"},
+ e3:{end:1,good:1,h:"Geç ama doğru",t:"Utanmak zor oldu, ama Mert yalanı büyütmek yerine durdurdu. Öğretmen yanlışın bedelini verdirdi, cesaretini de takdir etti. Geri dönmek her zaman mümkün.",r:"Doğruluk bir kez yanlış yapmamak değil, yanlışta ısrar etmemektir. Tövbenin kapısı, yanlışı kabul etmekle açılır."},
+ e4:{end:1,good:1,h:"Vicdan pusulası çalıştı",t:"Mert'in içindeki rahatsızlık onu doğruya çağırdı ve o bu çağrıya uydu. Öğretmen, kendiliğinden gelip anlatmasını notundan daha önemli buldu.",r:"“Seni şüpheye düşüren şeyi bırak, şüphe vermeyene bak. Çünkü doğruluk gönül huzurudur, yalan ise şüphedir.” (Tirmizî, Kıyâmet, 60 · Riyâzü's-Sâlihîn, 55)"},
+ e5:{end:1,good:0,h:"Kapanmayan konu",t:"Kimse fark etmedi. Ama Mert öğrendi ki yarım doğru işe yarıyor. Bir sonraki sefer geçiştirmek daha kolay olacak; doğruluk böyle, sessizce aşınır.",r:"Yarım doğru, yalanın en kolay kılığıdır. Hadis, için rahat etmiyorsa bunun bir işaret olduğunu söyler: “Doğruluk gönül huzurudur, yalan ise şüphedir.” (Tirmizî, Kıyâmet, 60)"}}
+};
+
+/* ---------- final quiz (a = doğru şıkkın indeksi; şıklar karıştırılır) ---------- */
+const Q=[
+{q:"İki öğrenci aynı yardım kampanyasına aynı miktarda bağış yapıyor. “Ameller niyetlere göredir” hadisine göre bu iki bağış hakkında ne söylenebilir?",o:["Görünüşte aynı olsalar da değerlerini her birinin niyeti belirler","Miktar aynı olduğu için değerleri de kesinlikle aynıdır","Bağışı ilk yapanınki daha değerlidir","İnsanların takdir ettiği bağış daha değerlidir"],a:0,e:"Hadis, amelin dış görünüşünden çok, onu yapanın niyetiyle değer kazandığını söyler."},
+{q:"Hadiste hicret örneğinin seçilmesinin en önemli inceliği nedir?",o:["Aynı zorlu yolculuğun bile niyete göre farklı değer kazanabileceğini göstermesi","Hicretin farz olduğunu bildirmesi","Medine'nin Mekke'den üstün olduğunu anlatması","Evliliğin yasak olduğunu bildirmesi"],a:0,e:"Hicret büyük fedakârlık isteyen bir eylemdi. Hadis, böyle bir eylemin bile dünyalık bir niyetle yapılırsa o niyetin karşılığını alacağını söyler."},
+{q:"“Allah sizin dış görünüşünüze ve mallarınıza bakmaz; fakat kalplerinize ve amellerinize bakar.” (Müslim, Birr, 33) Bu hadisten çıkarılabilecek en doğru sonuç hangisidir?",o:["Değerli olan, niyet ile davranışın birlikte doğru olmasıdır","Kalp temiz olduktan sonra amel önemli değildir","Görünüşe hiç özen gösterilmemelidir","Zengin olmak kişiyi Allah katında değersiz kılar"],a:0,e:"Hadis kalbi ve ameli birlikte anar. “Kalbim temiz” deyip ameli bırakmak da, kalpsiz bir amel de eksik kalır."},
+{q:"Bir kişi iyilik yaptıktan sonra insanlar onu övüyor ve o da buna seviniyor. Bu durum için en doğru değerlendirme hangisidir?",o:["İyiliği övgü için yapmadıysa, sonradan duyduğu sevinç ihlası bozmaz","Övgüye sevindiği için ameli tamamen boşa gitmiştir","İyiliklerin hiçbir zaman duyulmaması gerekir","Övgü almak her durumda riyadır"],a:0,e:"Peygamberimiz böyle bir övgüyü “müminin peşin müjdesi” diye nitelemiştir (Müslim, Birr, 166). Ölçü, işi yaparken neyin hedeflendiğidir."},
+{q:"Safâ tepesindeki çağrıda Peygamberimizin önce “Size yalan söylediğimi hiç duydunuz mu?” diye sorması neyi gösterir?",o:["Tebliğin, kırk yıllık doğruluğun oluşturduğu güvene dayandığını","Mekkelilerin hepsinin hemen iman ettiğini","Peygamberimizin bir dağa saldırı olacağını bildiğini","Doğruluğun yalnızca ticarette önemli olduğunu"],a:0,e:"Önce herkesin bildiği doğruluğunu hatırlattı, sonra vahyi bildirdi. Mesajın güvenilirliği, onu getirenin hayatıyla sınanabiliyordu."},
+{q:"Herakleios'un sorularına cevap veren Ebû Süfyân'ın o gün Peygamberimize düşman olmasına rağmen “Yalan söylediğini hiç görmedik” demesi neden dikkat çekicidir?",o:["Doğruluğa düşmanının bile tanıklık etmesi, bu niteliğin tartışılmaz olduğunu gösterir","Ebû Süfyân'ın o gün Müslüman olduğunu gösterir","Herakleios'un Peygamberimizi daha önce tanıdığını gösterir","Bizans'ta yalanın yasak olduğunu gösterir"],a:0,e:"Bir kişinin doğruluğuna dostunun tanıklığı değerlidir; düşmanınınki ise kesin bir delildir."},
+{q:"“Doğruluk iyiliğe götürür… Yalan kötülüğe iletir…” hadisinde doğruluk ve yalanın bir “yol” gibi anlatılmasının anlamı nedir?",o:["Her doğru ya da yanlış söz, kişiyi bir sonrakine hazırlar ve karakteri zamanla şekillendirir","Doğru söyleyen kişi hiçbir sıkıntıyla karşılaşmaz","Yalan söyleyen kişi hemen cezalandırılır","Yalnızca büyük yalanlar insanı etkiler"],a:0,e:"Hadis “devam eder durursa” der. Doğruluk da yalan da tekrarlandıkça alışkanlığa, sonra kimliğe dönüşür."},
+{q:"Islak buğday olayında Peygamberimiz satıcıya “Neden ıslak tarafı müşterinin görebileceği şekilde üste koymadın?” diyor. Bu sorudan çıkan ilke nedir?",o:["Kusuru gizlemek, açıkça yalan söylemese de aldatmaktır","Islak buğday satmak her durumda yasaktır","Satıcı, malının kusurunu yalnızca sorulursa söylemelidir","Yağmur yüzünden ıslanan mal satılamaz"],a:0,e:"Satıcı tek kelime yalan söylememişti; kusuru alta koymuştu. Susarak ya da gizleyerek yanıltmak da aldatmadır."},
+{q:"“Seni şüpheye düşüren şeyi bırak… Doğruluk gönül huzurudur, yalan ise şüphedir.” (Tirmizî, Kıyâmet, 60) Bu hadise göre içinde rahatsızlık duyduğu bir cevabı veren kişiye en uygun öneri hangisidir?",o:["Bu rahatsızlığı bir uyarı olarak görüp doğruya dönmek","Kimse fark etmediyse konuyu kapatmak","Rahatsızlığın geçmesi için konuyu hiç düşünmemek","Aynı durumda bir dahakine daha ikna edici olmak"],a:0,e:"Hadis vicdandaki huzursuzluğu bir pusula gibi görür. O rahatsızlık, doğruya dönme çağrısıdır."},
+{q:"Peygamberimizin şaka yaparken bile yalnızca doğruyu söylemesi ile davasından vazgeçmesi karşılığında sunulan hükümdarlığı reddetmesi, sırasıyla hangi ahlakın örnekleridir?",o:["Sıdk – İhlas","İhlas – Sıdk","Sıdk – Sıdk","İhlas – İhlas"],a:0,e:"Şakada bile doğruluk sözün doğruluğudur (sıdk). Dünyevi makamı reddetmek, davanın yalnızca Allah için olduğunu gösterir (ihlas)."}];
+
+/* rozetler: en az doğru sayısı → rozet */
+const BADGE=[
+{min:9,ic:"🌹",n:"Hocasının Gülü",t:"Bu konuyu senden iyi anlatan çıkmaz. Tebrikler!"},
+{min:7,ic:"🦉",n:"Sınıfın Bilgesi",t:"Çok az eksiğin var. Kaçırdıklarına bir göz at."},
+{min:5,ic:"💤",n:"Aramızda Bedeniyle Bulunan",t:"Bedenin derse gelmiş, aklın biraz geride kalmış. Durakları bir daha gez."},
+{min:3,ic:"🔋",n:"Beyin Tasarruf Modunda",t:"Şarjın azalmış. Durakları yeniden oyna, sonra finale dön."},
+{min:0,ic:"🙈",n:"Sınıfın Yüzkarası",t:""}];
+
+/* ================= APP ================= */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const f1=n=>(+n).toFixed(1);
+const P=(cx,cy,r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
+const star=(cx,cy,R,n=8,k=.7654,rot=-Math.PI/2)=>{let d='';for(let i=0;i<2*n;i++){const a=rot+i*Math.PI/n,r=i%2?R*k:R;d+=(i?'L':'M')+f1(cx+r*Math.cos(a))+' '+f1(cy+r*Math.sin(a));}return d+'Z';};
+const poly=(n,cx,cy,r,rot=-Math.PI/2)=>{let d='';for(let i=0;i<n;i++){const a=rot+i*2*Math.PI/n;d+=(i?'L':'M')+f1(cx+r*Math.cos(a))+' '+f1(cy+r*Math.sin(a));}return d+'Z';};
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const KEY='ihlas-sidk-v1';
+const DEF=()=>({lang:'tr',done:{},pts:0,gold:false,best:0,name:'',pledge:null,stu:{ad:'',sinif:'',no:''},tries:0});
+let S=DEF();
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&typeof s==='object')S=Object.assign(DEF(),s);}catch(e){}
+S.lang='tr';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
+const L=o=>o==null?'':typeof o==='string'?o:(o[S.lang]??o.tr??'');
+const t=k=>U[k]?L(U[k]):k;
+const tf=(k,v)=>t(k).replace(/\{(\w+)\}/g,(m,x)=>v[x]);
+const nf=n=>{try{return new Intl.NumberFormat('tr').format(n);}catch(e){return String(n);}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IC=(cls='')=>`<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true"><path d="${star(10,10,9)}"/></svg>`;
+const shake=el=>{if(!el)return;el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');};
+let tT;const toast=m=>{const el=$('#toast');el.textContent=m;el.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>el.classList.remove('on'),4200);};
+const SHP=[star(15,15,14),poly(6,15,15,13),star(15,15,14,6,.58),poly(4,15,15,14)];
+const APPI=[`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3.4"/><circle cx="16.5" cy="9" r="2.8"/><path d="M1.5 20c0-4 2.9-6.6 6.5-6.6s6.5 2.6 6.5 6.6zM15.6 20c0-2.6-.8-4.6-2.2-5.9.9-.5 1.9-.8 3.1-.8 3.2 0 5.9 2.4 5.9 6.7z"/></svg>`,
+`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4V1L8 5l4 4V6a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/></svg>`,
+`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2 23 21H1zM11 9v6h2V9zm0 8v2h2v-2z"/></svg>`];
+const HEART=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 5.3 3 1.7-1.9 3.2-3 5.3-3 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>`;
+const TONGUE=`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm3 5v2h10V9zm0 4v2h6v-2z"/></svg>`;
+const GROUPI=`<svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" fill="rgba(255,255,255,.22)"/><path d="${star(17,17,10)}"/></svg>`;
+
+$('#ptg').innerHTML=`<rect class="pb" width="28" height="28"/><path class="po" d="${star(14,14,12)}"/><path class="pi" d="${star(14,14,5,8,.7654,-Math.PI/2+Math.PI/8)}"/>`;
+
+/* ---------- mission state ---------- */
+const freshM=()=>({m:{},quiz:{st:'intro',i:0,ord:[0,1,2,3],pts:0,res:[],sel:[],ords:[],t0:0}});
+let M=freshM();
+
+/* ---------- resize registry ---------- */
+const draws=new Map();
+const ro=new ResizeObserver(es=>es.forEach(e=>{const f=draws.get(e.target);if(f)f();}));
+const reg=(el,f)=>{if(!el)return;draws.set(el,f);ro.observe(el);};
+
+/* ---------- HUD + hero ---------- */
+const tilesDone=()=>TILE.filter(x=>S.done[x.st]).length;
+const drawMini=()=>{let o=`<path d="${star(22,22,21.4,16,.86)}" fill="none" stroke="${S.gold?'#e0b44c':'currentColor'}" stroke-opacity="${S.gold?1:.3}" stroke-width="${S.gold?1.8:1}"/>`;
+ TILE.forEach((x,i)=>{const p=i<6?P(22,22,13.2,-Math.PI/2+i*Math.PI/3):[22,22];const got=S.done[x.st];o+=`<path d="${star(p[0],p[1],i<6?5.6:6.4)}" fill="${got?x.c:'none'}" stroke="${got?x.c:'currentColor'}" stroke-opacity="${got?1:.45}" stroke-width="1"/>`;});
+ $('#mini').innerHTML=o;};
+const hud=pop=>{$('#hStars').textContent=nf(tilesDone())+'/'+nf(7)+' yıldız';$('#hPts').textContent=nf(S.pts+S.best);drawMini();
+ if(pop&&!RM){const a=$('#hMini');a.classList.remove('pop');void a.offsetWidth;a.classList.add('pop');}};
+const hs=$('#hSvg');let popNow=new Set();const pend=new Set();
+const tileSvg=(x,y,r,i)=>{const k=TILE[i],got=!!S.done[k.st],ar=false,lbl=L(k.l),st=ST.find(s=>s.id===k.st);
+ const fs=Math.max(14,Math.round(r*.24)),long=(k.ar||"").length>8,two=!ar&&lbl.includes(' '),showAr=!!k.ar&&r>=60;
+ const T=(yy,s,cls,size)=>`<text class="${cls}" x="${f1(x)}" y="${f1(yy)}" font-size="${size}">${s}</text>`;
+ let tx;
+ if(ar)tx=T(y,k.ar,'tar',Math.round(r*(long?.27:.4)));
+ else if(showAr&&two){const [a,b]=lbl.split(' ');tx=T(y-r*.36,k.ar,'tar',Math.round(r*.25))+T(y+r*.04,a,'',fs)+T(y+r*.04+fs*1.1,b,'',fs);}
+ else if(showAr)tx=T(y-r*.2,k.ar,'tar',Math.round(r*(long?.24:.3)))+T(y+r*.25,lbl,'',fs);
+ else if(two){const [a,b]=lbl.split(' ');tx=T(y-fs*.55,a,'',fs)+T(y+fs*.55,b,'',fs);}
+ else tx=T(y,lbl,'',fs);
+ return `<g class="tile ${got?'got':'lock'}${popNow.has(i)?' new':''}" data-i="${i}" tabindex="0" role="link" aria-label="${esc(st.nm+': '+(got?t('done'):t('todo')))}"><path class="tb" d="${star(x,y,r)}"${got?` style="fill:${k.c}"`:''}/><path class="ti" d="${star(x,y,r*.84)}"/>${tx}</g>`;};
+const drawH=()=>{const W=hs.clientWidth,H=hs.clientHeight;if(!W||!H)return;const Z=Math.min(W,H),cx=W/2,cy=H/2,R=Z*.335,tr=Z*.15,tc=Z*.17;
+ const pts=[0,1,2,3,4,5].map(i=>P(cx,cy,R,-Math.PI/2+i*Math.PI/3));
+ let o=`<g class="${S.gold?'hgold':''}"><path class="rim" d="${star(cx,cy,Z*.495,16,.86)}"/><path class="hl" d="${star(cx,cy,Z*.495,16,.86)}"/><path class="hl2" d="${star(cx,cy,Z*.47,16,.86,-Math.PI/2+Math.PI/16)}"/><circle class="hl2" cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(Z*.43)}"/>`;
+ for(let i=0;i<12;i++){const p=P(cx,cy,Z*.455,-Math.PI/2+Math.PI/12+i*Math.PI/6);o+=`<path class="hl" d="${star(p[0],p[1],Z*.018)}"/>`;}
+ o+=`</g><circle class="hl2" cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(R)}"/><path class="hl2" d="M${pts.map(p=>p.map(f1).join(' ')).join('L')}Z"/>`;
+ pts.forEach(p=>{o+=`<line class="hl2" x1="${f1(cx)}" y1="${f1(cy)}" x2="${f1(p[0])}" y2="${f1(p[1])}"/>`;});
+ pts.forEach((p,i)=>{o+=tileSvg(p[0],p[1],tr,i);});
+ o+=tileSvg(cx,cy,tc,6);
+ hs.innerHTML=o;hs.setAttribute('aria-label',t('heroLbl'));};
+const go=id=>{const sec=$('#s-'+id);if(!sec)return;sec.scrollIntoView({behavior:RM?'auto':'smooth'});sec.querySelector('h2')?.focus({preventScroll:true});};
+hs.addEventListener('click',e=>{const g=e.target.closest('.tile');if(g)go(TILE[+g.dataset.i].st);});
+hs.addEventListener('keydown',e=>{const g=e.target.closest('.tile');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go(TILE[+g.dataset.i].st);}});
+const io=new IntersectionObserver(es=>{if(es[0].isIntersecting&&pend.size){popNow=new Set(pend);pend.clear();drawH();setTimeout(()=>popNow.clear(),1200);}},{threshold:.35});
+io.observe($('#hBox'));
+const renderLog=()=>{const rows=ST.map(s=>({id:s.id,nm:s.nm,mt:s.mt,ok:!!S.done[s.id],c:s.c})).concat([{id:'final',nm:t('finalNm'),mt:t('finalMt'),ok:!!S.gold,c:'#e0b44c'}]);
+ $('#logList').innerHTML=rows.map(r=>`<li><a href="#s-${r.id}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${star(10,10,9)}" fill="${r.ok?r.c:'none'}" stroke="${r.ok?r.c:'#b9c6ee'}" stroke-width="1.4"/></svg><span class="ln">${esc(r.nm)}<span class="lm">${esc(r.mt)}</span></span><span class="ls${r.ok?' ok':''}">${r.ok?t('done'):t('todo')}</span></a></li>`).join('');
+ const nx=rows.find(r=>!r.ok),sb=$('.log .btn');sb.href='#s-'+(nx?nx.id:'final');sb.textContent=!nx?t('retry'):Object.values(S.done).some(Boolean)||S.gold?t('cont'):t('start');};
+const complete=id=>{if(S.done[id])return;S.done[id]=true;S.pts+=100;save();
+ const st=ST.find(s=>s.id===id);toast(`${t('newStar')}: ${st.nm}, +${nf(100)} ${t('pts')}`);
+ TILE.forEach((x,i)=>{if(x.st===id)pend.add(i);});hud(true);renderLog();drawH();
+ const ms=$('#ms-'+id);if(ms){ms.textContent=t('done');ms.classList.add('ok');}
+ if(M.quiz.st==='intro'||M.quiz.st==='end')quizRender();};
+
+
+/* ---------- station markup ---------- */
+const defB=(l,x)=>`<div class="def"><p class="dl">${l}</p><p>${x}</p></div>`;
+const refB=r=>`<p class="ref">${IC('ico')}<span>${r}</span></p>`;
+const boxB=(l,x,cls='')=>`<div class="lcard ${cls}">${l?`<p class="dl">${l}</p>`:''}${x}</div>`;
+const LEARN={
+niyet:()=>`<p>Hicretin ilk günlerinde Medine'ye gelenler arasında biri vardı. Onu yola çıkaran Allah ve Resulü değil, evlenmek istediği bir kadındı. Herkes aynı çölü geçmiş, aynı yorgunluğu çekmişti. Peygamberimiz o gün, Riyâzü's-Sâlihîn'in ilk hadisi olan şu sözü söyledi:</p>`
+ +boxB('',`<p style="margin:0"><i>“Ameller ancak niyetlere göredir. Herkese niyet ettiği şey vardır…”</i></p>`)
+ +refB("Buhârî, Bed'ü'l-vahy, 1; Müslim, İmâre, 155 · Riyâzü's-Sâlihîn, 1. hadis")
+ +defB('Niyet',"Bir işi neden ve kimin için yaptığına dair kalpteki karardır. Dışarıdan görünmez; işin değerini ise o belirler.")
+ +defB('İhlas',"Niyeti her türlü gösterişten ve dünyevi hesaptan arındırıp yalnızca Allah'ın rızasını gözetmektir.")
+ +boxB('Âyet',`<p class="ar" lang="ar" dir="rtl" style="font-size:1.35em;line-height:2">وَمَآ أُمِرُوٓا۟ إِلَّا لِيَعْبُدُوا۟ ٱللَّهَ مُخْلِصِينَ لَهُ ٱلدِّينَ حُنَفَآءَ</p><p style="margin:0">Âyetteki <b>muhlisîn</b> kelimesi “ihlas sahipleri” demektir. İbadetin şekli kadar <b>kime ve nasıl bir kalple</b> yapıldığı da emredilmiştir (Beyyine, 5).</p>`,'rule'),
+kalp:()=>`<p>İhlasın karşıtı <b>riya</b>dır, yani iyiliği Allah için değil, görülmek ve takdir edilmek için yapmak. Sorun şu ki ikisi dışarıdan aynı görünür. Aynı namaz, aynı bağış, aynı yardım.</p>`
+ +boxB('',`<p style="margin:0"><i>“Allah sizin dış görünüşünüze ve mallarınıza bakmaz; fakat kalplerinize ve amellerinize bakar.”</i></p>`)
+ +refB("Müslim, Birr, 33 · Riyâzü's-Sâlihîn, 7. hadis")
+ +defB('Riya',"İbadet ya da iyiliği insanlara gösterip onların övgüsünü kazanmak amacıyla yapmaktır.")
+ +boxB('Dikkat: her görünen iyilik riya değildir',`<p>Peygamberimize, iyilik yapan ve bu yüzden insanların övdüğü biri soruldu. “Bu, müminin peşin müjdesidir” buyurdu (Müslim, Birr, 166).</p><p style="margin:0">Ölçü şudur: İşi yaparken hedefin övgü müydü? Kimse görmeseydi yine yapar mıydın? Bu durakta kartlar bilerek ince seçildi; her birinde bu iki soruyu sor.</p>`,'rule'),
+emin:()=>`<p>Peygamberimiz peygamberlikten çok önce, gençliğinde Mekke'de <b>“Muhammedü'l-Emîn”</b>, yani güvenilir Muhammed diye anılıyordu. Bu unvanı ona dostları değil, bütün şehir vermişti.</p>`
+ +defB('Sıdk',"Sözün, davranışın ve kalbin gerçeğe uygun olmasıdır. Peygamberlerin ortak sıfatlarının ilkidir: sıdk, emanet, tebliğ, ismet, fetânet.")
+ +`<div class="grp g2"><div class="gc"><h3>Peygamberlikten önce</h3><ul><li><b>Kâbe hakemliği:</b> Hacerü'l-Esved'i yerine koyma konusunda kabileler kavgaya tutuşunca içeri giren o oldu. “İşte el-Emîn, ona razıyız” dediler.</li><li><b>Hz. Hatice'nin kervanı:</b> Ticaretteki dürüstlüğü güven doğurdu.</li></ul></div><div class="gc"><h3>Peygamberlikten sonra</h3><ul><li><b>Safâ tepesi:</b> İlk açık davette önce sordu: “Bu dağın ardından bir süvari birliği geliyor desem inanır mısınız?” “Evet, senin yalan söylediğine hiç şahit olmadık.”</li><li><b>Hicret gecesi:</b> Onu öldürmek için kapısında bekleyenlerin emanetleri hâlâ ondaydı. Hz. Ali'yi geride bıraktı ki emanetler sahiplerine dönsün.</li><li><b>Herakleios:</b> Bizans imparatoru, o gün henüz düşman olan Ebû Süfyân'a sordu: “Daha önce yalan söylediğini gördünüz mü?” Cevap: “Hayır.” (Buhârî, Bed'ü'l-vahy, 7)</li></ul></div></div>`
+ +boxB('Düşün',"<p style=\"margin:0\">Onu öldürmek isteyenler, değerli eşyalarını yine ona emanet ediyordu. Bu çelişki bize ne söylüyor?</p>",'rule'),
+yol:()=>boxB('Âyet',`<p class="ar" lang="ar" dir="rtl" style="font-size:1.35em;line-height:2">يَٰٓأَيُّهَا ٱلَّذِينَ ءَامَنُوا۟ ٱتَّقُوا۟ ٱللَّهَ وَكُونُوا۟ مَعَ ٱلصَّٰدِقِينَ</p><p style="margin:0"><i>“Ey inananlar! Allah'tan sakının ve doğrularla beraber olun.”</i> (Tevbe, 119) · Sıdk babı bu âyetle açılır.</p>`)
+ +`<p>Peygamberimiz doğruluğu ve yalanı birer <b>yol</b> olarak anlatır:</p>`
+ +boxB('',`<p style="margin:0"><i>“Doğruluk iyiliğe götürür, iyilik cennete götürür. Kişi doğrulukta devam eder durursa nihayet Allah katında doğru olarak yazılır. Yalan kötülüğe iletir, kötülük ateşe götürür. Kişi yalan söylemeye devam ederse nihayet Allah katında yalancı olarak yazılır.”</i></p>`)
+ +refB("Buhârî, Edeb, 69; Müslim, Birr, 103 · Riyâzü's-Sâlihîn, 54. hadis")
+ +boxB('Hadisin anahtar kelimesi: “devam eder”',"<p style=\"margin:0\">Tek bir söz kişiyi yalancı yapmaz ama her söz bir sonrakini kolaylaştırır. Bir yalanı korumak için ikincisi gerekir. Doğruluk da böyle, tekrarlandıkça karaktere dönüşür. Bu durakta bir cevabın arkasından gelen yolu kendin göreceksin.</p>",'rule'),
+vicdan:()=>`<p>Peygamberimizin torunu Hz. Hasan, dedesinden ezberlediği şu sözü aktarır:</p>`
+ +boxB('',`<p style="margin:0"><i>“Seni şüpheye düşüren şeyi bırak, şüphe vermeyene bak. Çünkü doğruluk gönül huzurudur, yalan ise şüphedir.”</i></p>`)
+ +refB("Tirmizî, Kıyâmet, 60 · Riyâzü's-Sâlihîn, 55. hadis")
+ +`<p>Hadis vicdanı bir <b>pusula</b> gibi görür. Doğru söyleyen rahat uyur; yalan söyleyen hatırlamak zorundadır ve her an ortaya çıkma korkusu taşır.</p>`
+ +boxB('“Küçük yalan” diye bir şey var mı?',`<p>Peygamberimiz bir evde misafirken anne, çocuğuna “Gel, sana bir şey vereceğim” dedi. “Ne vereceksin?” diye sordu. “Hurma” dedi. Peygamberimiz: <i>“Eğer ona bir şey vermeseydin, sana bir yalan günahı yazılırdı.”</i> (Ebû Dâvûd, Edeb, 80)</p><p style="margin:0">Bir çocuğu oyalamak için söylenen söz bile hesaba girdiyse, “kimseye zararı yok” dediğimiz yalanları yeniden düşünmek gerekir.</p>`,'rule'),
+carsi:()=>`<p>Medine'de Peygamberimiz çarşıyı bizzat dolaşırdı. Bir gün bir buğday yığınına elini daldırdı, parmakları ıslandı. Satıcı “Yağmur yağdı, ey Allah'ın Resulü” dedi.</p>`
+ +boxB('',`<p style="margin:0"><i>“Neden o ıslak tarafı insanların görebileceği şekilde üste koymadın? Bizi aldatan bizden değildir.”</i></p>`)
+ +refB("Müslim, Îmân, 164")
+ +boxB('İnce nokta',"<p style=\"margin:0\">Satıcı yalan söylememişti; buğday gerçekten yağmurdan ıslanmıştı. Ama kusuru alta saklamıştı. Demek ki aldatmak yalnızca yalan söylemek değildir: <b>susarak, gizleyerek, olduğundan farklı göstererek</b> de aldatılır.</p>",'rule')
+ +boxB('Öbür yüzü',`<p style="margin:0">Peygamberimiz alışverişin taraflarına: <i>“Doğru söyler ve kusuru açıklarlarsa alışverişleri bereketli olur; gizler ve yalan söylerlerse alışverişlerinin bereketi kaçar.”</i> (Buhârî, Büyû, 19; Müslim, Büyû, 47)</p>`),
+usve:()=>boxB('Âyet',`<p class="ar" lang="ar" dir="rtl" style="font-size:1.35em;line-height:2">لَّقَدْ كَانَ لَكُمْ فِى رَسُولِ ٱللَّهِ أُسْوَةٌ حَسَنَةٌ</p><p style="margin:0"><i>“And olsun ki, sizin için… Resulullah en güzel örnektir.”</i> (Ahzâb, 21)</p>`)
+ +`<p>Riyâzü's-Sâlihîn'in ihlas ile açılıp hemen ardından sıdka geçmesi tesadüf değildir. İkisi bir bütünün iki yüzüdür:</p><div class="pair"><div class="pc"><h3>İhlas</h3><p class="org">İçe dönük</p><p>İşi <b>kimin için</b> yaptığın.<br>Niyetin doğruluğu.</p></div><div class="pc"><h3>Sıdk</h3><p class="org">Dışa dönük</p><p>İşi <b>nasıl</b> yaptığın.<br>Söz ve davranışın doğruluğu.</p></div></div>`
+ +boxB('Sünnet olarak ihlas ve sıdk',"<p style=\"margin:0\">Sünnet yalnızca Peygamberimizin yaptığı ibadetlerin şekli değil, onları yapış hâlidir. Kimse görmezken kıldığı gece namazı ihlası; şaka yaparken bile doğrudan ayrılmaması sıdkı öğretir. Son görevde bu iki ahlakı onun hayatından sahnelerde ayırt edeceksin.</p>",'rule')};
+
+const stHTML=s=>`<section class="st" id="s-${s.id}" style="--sc:${s.c}"><div class="sth band"><div class="wrap sthg"><div><h2 tabindex="-1">${s.h}</h2><div class="terms"><span>${s.ds}</span>${s.ar?`<span>${s.ok} <span class="ar" lang="ar">${s.ar}</span></span>`:''}</div></div><p class="big tr" aria-hidden="true">${s.nm}</p></div></div><div class="stb band"><div class="wrap two"><div class="learn">${LEARN[s.id](s)}</div><div class="mis"><div class="mhead">${IC()}<h3>${s.mt}</h3><span class="mstate${S.done[s.id]?' ok':''}" id="ms-${s.id}">${S.done[s.id]?t('done'):t('todo')}</span></div><div class="mbody" id="m-${s.id}"></div></div></div></div></section>`;
+const ms=(id,f)=>M.m[id]||(M.m[id]=f());
+
+/* ---------- mission: deck (marifet, zati) ---------- */
+const deckInit=(el,s)=>{const d=ms(s.id,()=>({i:0,res:[],fb:null,busy:false,started:false})),C=D.deck[s.id],N=C.length;
+ if(d.i>=N||(S.done[s.id]&&!d.started)){const c=d.res.filter(Boolean).length;
+  el.innerHTML=`<p class="cnt2">${d.res.length?tf('dkDone',{n:nf(N),c:nf(c)}):t('done')}</p>${d.res.length&&c<N?`<ul class="small">${C.map((k,i)=>d.res[i]===false?`<li><b>${k.t}</b> ${k.e}</li>`:'').join('')}</ul>`:''}<p style="text-align:center"><button class="btn sm" data-again>${t('again')}</button></p>`;
+  el.querySelector('[data-again]').addEventListener('click',()=>{Object.assign(d,{i:0,res:[],fb:null,started:true,busy:false});deckInit(el,s);});return;}
+ const k=C[d.i],nx=C[d.i+1];
+ el.innerHTML=`<p class="small">${t('dkHint')}</p><p class="cnt2">${nf(d.i+1)}/${nf(N)}</p><div class="deck">${nx?`<div class="dcard back" aria-hidden="true">${nx.t}</div>`:''}<div class="dcard" tabindex="0" aria-label="${esc(k.t)}"><span class="dhint n">${s.no}</span><span class="dhint y">${s.yes}</span>${k.t}</div></div><div class="dbtns"><button class="dbtn n" data-c="1">← ${s.no}</button><button class="dbtn y" data-c="0">${s.yes} →</button></div><p class="dfb" aria-live="polite">${d.fb?`<b>${d.fb[0]?t('right'):t('wrong')}</b> ${C[d.fb[1]].e}`:''}</p>`;
+ const card=el.querySelector('.dcard:not(.back)');let x0=null,dx=0;
+ const decide=(ch,dir)=>{if(d.busy)return;d.busy=true;const ok=ch===k.a;d.res[d.i]=ok;d.fb=[ok,d.i];card.style.transition='';card.style.transform=`translateX(${dir>0?140:-140}%) rotate(${dir>0?18:-18}deg)`;card.style.opacity='0';
+  setTimeout(()=>{d.busy=false;d.i++;if(d.i>=N){d.started=true;complete(s.id);}deckInit(el,s);},RM?50:320);};
+ card.addEventListener('pointerdown',e=>{if(d.busy)return;x0=e.clientX;dx=0;try{card.setPointerCapture(e.pointerId);}catch(er){}card.classList.add('drag');});
+ card.addEventListener('pointermove',e=>{if(x0===null)return;dx=e.clientX-x0;card.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`;card.querySelector('.dhint.y').style.opacity=Math.max(0,Math.min(1,dx/90));card.querySelector('.dhint.n').style.opacity=Math.max(0,Math.min(1,-dx/90));});
+ const up=()=>{if(x0===null)return;x0=null;card.classList.remove('drag');if(Math.abs(dx)>90)decide(dx>0?0:1,dx);else{card.style.transform='';card.querySelectorAll('.dhint').forEach(h=>{h.style.opacity=0;});}};
+ card.addEventListener('pointerup',up);card.addEventListener('pointercancel',up);
+ card.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();decide(0,1);}else if(e.key==='ArrowLeft'){e.preventDefault();decide(1,-1);}});
+ el.querySelectorAll('.dbtn').forEach(b=>b.addEventListener('click',()=>{const c=+b.dataset.c;decide(c,c?-1:1);}));};
+
+/* ---------- mission: sort (sifat) ---------- */
+const sortInit=(el,s)=>{const o=ms(s.id,()=>({i:0,c:[0,0],msg:'',ok:0,busy:false})),N=D.sort.length;if(S.done[s.id]&&o.i===0&&!o.c[0]&&!o.c[1]){o.i=N;o.c=[N/2,N/2];}const fin=o.i>=N;
+ el.innerHTML=`<p class="small">${t('soHint')}</p><div class="prog">${D.sort.map((x,i)=>IC(i<o.i?'on':'')).join('')}</div>${fin?`<div class="scard">${t('soDone')}</div>`:`<div class="scard" id="soC">${D.sort[o.i].t}</div>`}<div class="bins">${[0,1].map(b=>`<button class="bin" data-b="${b}"${fin?' disabled':''}><span class="bk">${t(b?'bkB':'bkA')}</span><span>${t(b?'binB':'binA')}</span><span class="cnt">${nf(o.c[b])}</span></button>`).join('')}</div><p class="msg${o.ok?' good':o.msg?' bad':''}" aria-live="polite">${fin?'':o.msg}</p>${fin?`<button class="btn sm" data-again>${t('again')}</button>`:''}`;
+ el.querySelectorAll('.bin').forEach(bn=>bn.addEventListener('click',()=>{if(o.i>=N||o.busy)return;const b=+bn.dataset.b,cd=D.sort[o.i];
+  if(b===cd.a){o.busy=true;o.c[b]++;o.msg=t('right');o.ok=1;$('#soC').classList.add(b?'outB':'outA');
+   setTimeout(()=>{o.busy=false;o.i++;if(o.i>=N){o.msg='';complete(s.id);}sortInit(el,s);},RM?50:300);}
+  else{o.msg=t(cd.a?'soA1':'soA0');o.ok=0;const m=el.querySelector('.msg');m.textContent=o.msg;m.className='msg bad';shake($('#soC'));}}));
+ el.querySelector('[data-again]')?.addEventListener('click',()=>{Object.assign(o,{i:0,c:[0,0],msg:'',ok:0});sortInit(el,s);});};
+
+/* ---------- mission: chat (fiili) ---------- */
+const chatInit=(el,s)=>{const c=ms(s.id,()=>({si:0,log:[],score:50,tried:[]})),N=D.chat.length;
+ const push=si=>c.log.push(['q',si]);
+ const msg=m=>{const [k,si,j]=m,sc=D.chat[si];
+  if(k==='q')return `<p class="mb"><span class="who">${sc.who}</span>${sc.q}</p>`;
+  if(k==='me')return `<p class="mb me">${sc.o[j].t}</p>`;
+  if(k==='ex'){const o=sc.o[j];return `<p class="mb ex${o.g?' good':''}"><b>${o.g?t('right'):t('wrong')}</b>${o.e}</p>`;}
+  if(k==='end')return `<p class="mb ex good">${t('chEnd')}</p>`;return '';};
+ if(!c.log.length){if(S.done[s.id]){D.chat.forEach((sc,si)=>{push(si);const g=sc.o.findIndex(o=>o.g);c.log.push(['me',si,g],['ex',si,g]);});c.si=N;c.score=95;c.log.push(['end']);}else push(0);}
+ const sc=D.chat[c.si];
+ el.innerHTML=`<p class="small">${t('chHint')}</p><div class="chat"><div class="chead">${GROUPI}<span class="gn">${t('chGroup')}<span>${t('chMembers')}</span></span><span class="tm"><span>${t('trust')} ${nf(c.score)}</span><span class="pbar"><i style="width:${c.score}%"></i></span></span></div><div class="cbody">${c.log.map(msg).join('')}</div>${c.si<N?`<div class="copts">${sc.o.map((o,j)=>`<button class="copt${c.tried.includes(j)?' tried':''}" data-o="${j}">${o.t}</button>`).join('')}</div>`:`<div class="copts"><button class="btn sm" data-again>${t('again')}</button></div>`}</div>`;
+ const bd=el.querySelector('.cbody');bd.scrollTop=bd.scrollHeight;
+ el.querySelectorAll('.copt').forEach(btn=>btn.addEventListener('click',()=>{const j=+btn.dataset.o,o=sc.o[j];c.log.push(['me',c.si,j],['ex',c.si,j]);
+  if(o.g){if(!c.tried.length)c.score=Math.min(100,c.score+15);c.tried=[];c.si++;if(c.si<N)push(c.si);else{c.log.push(['end']);complete(s.id);}}
+  else{c.tried.push(j);c.score=Math.max(0,c.score-10);}
+  chatInit(el,s);}));
+ el.querySelector('[data-again]')?.addEventListener('click',()=>{Object.assign(c,{si:0,log:[],score:50,tried:[]});push(0);chatInit(el,s);});};
+
+
+/* ---------- mission: dil (dallanan ikilem) ---------- */
+const dilInit=(el,s)=>{const g=ms(s.id,()=>({n:'n0',path:[],ends:[]})),T=D.dil,nd=T[g.n],NE=Object.values(T).filter(x=>x.end).length;
+ const hist=g.path.map(([k,j])=>`<p class="mb">${T[k].t}</p><p class="mb me">${T[k].o[j].t}</p>`).join('');
+ let cur;
+ if(nd.end){cur=`<div class="mb ex${nd.good?' good':''}"><b>${nd.h}</b>${nd.t}<p class="dilr">${nd.r}</p></div>`;}
+ else cur=`<p class="mb">${nd.t}</p>`;
+ el.innerHTML=`<p class="small">${t('diHint')}</p><div class="chat dil"><div class="cbody">${hist}${cur}</div><div class="copts">${nd.end?`<p class="small" style="margin:0">${tf('diEnds',{c:nf(g.ends.length),n:nf(NE)})}</p><button class="btn sm" data-again>${t('diAgain')}</button>`:nd.o.map((o,j)=>`<button class="copt" data-o="${j}">${o.t}</button>`).join('')}</div></div>`;
+ const bd=el.querySelector('.cbody');bd.scrollTop=bd.scrollHeight;
+ el.querySelectorAll('[data-o]').forEach(b=>b.addEventListener('click',()=>{const j=+b.dataset.o;g.path.push([g.n,j]);g.n=nd.o[j].to;
+  if(T[g.n].end&&!g.ends.includes(g.n))g.ends.push(g.n);dilInit(el,s);if(T[g.n].end)complete(s.id);}));
+ el.querySelector('[data-again]')?.addEventListener('click',()=>{g.n='n0';g.path=[];dilInit(el,s);});};
+
+/* ---------- reusable: multi-select with explanations ---------- */
+const multiHTML=(opts,st)=>`<div class="mopts">${opts.map((o,i)=>{const on=st.sel.includes(i);let cls='';if(st.chk){cls=o.ok?(on?' ok':' miss'):(on?' bad':' dim');}return `<button class="mo${on?' on':''}${cls}" data-mo="${i}" aria-pressed="${on}"${st.chk?' disabled':''}><span class="mn">${st.chk?(o.ok?'✓':'✗'):''} ${o.n}</span>${st.chk?`<span class="me">${o.e}</span>`:''}</button>`;}).join('')}</div>${st.chk?`<p class="msg ${st.ok?'good':'bad'}">${st.ok?t('mlOk'):t('mlBad')}</p>`:`<p class="small">${t('mlPick')}</p>`}${st.chk&&st.ok?'':`<button class="btn pri wide" data-mchk>${st.chk?t('mlRetry'):t('mlCheck')}</button>`}`;
+const bindMulti=(el,opts,st,onOk,rr)=>{el.querySelectorAll('[data-mo]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.mo;st.sel=st.sel.includes(i)?st.sel.filter(x=>x!==i):st.sel.concat(i);rr();}));
+ el.querySelector('[data-mchk]')?.addEventListener('click',()=>{if(st.chk){st.chk=false;st.sel=[];rr();return;}if(!st.sel.length)return;st.chk=true;st.ok=opts.every((o,i)=>!!o.ok===st.sel.includes(i));rr();if(st.ok)onOk();});};
+
+/* ---------- mission: match + bonus (esma) ---------- */
+const matchInit=(el,s)=>{const m=ms(s.id,()=>({sel:null,got:S.done[s.id]?D.match.map((x,i)=>i):[],msg:'',bad:0,b:{sel:[],chk:false,ok:false}})),N=D.match.length;
+ if(S.done[s.id]&&!m.b.ok){m.b={sel:D.bonus.o.map((o,i)=>o.ok?i:-1).filter(i=>i>=0),chk:true,ok:true};}
+ const rr=()=>matchInit(el,s);
+ el.innerHTML=`<p class="small">${t('maHint')}</p><div class="mtch"><div class="mcol"><p class="mch">${t("maL")}</p>${D.match.map((x,i)=>`<button class="mt l${m.got.includes(i)?' got':''}${m.sel===i?' sel':''}" data-l="${i}"${m.got.includes(i)?' disabled':''}>${x.s}</button>`).join('')}</div><div class="mcol"><p class="mch">${t("maR")}</p>${D.mOrd.map(i=>`<button class="mt r${m.got.includes(i)?' got':''}" data-r="${i}"${m.got.includes(i)?' disabled':''}>${D.match[i].n}</button>`).join('')}</div></div><p class="msg${m.got.length===N?' good':m.bad?' bad':''}" aria-live="polite">${m.got.length===N?t('maDone'):m.msg}</p>${m.got.length===N?`<div class="bonus"><p class="dl">${t('bonusT')}</p><p class="bq">${D.bonus.q}</p><div id="bnM"></div></div>`:''}`;
+ el.querySelectorAll('[data-l]').forEach(b=>b.addEventListener('click',()=>{m.sel=+b.dataset.l;m.msg='';m.bad=0;rr();}));
+ el.querySelectorAll('[data-r]').forEach(b=>b.addEventListener('click',()=>{const j=+b.dataset.r;if(m.sel===null){m.msg='Önce soldan bir sıfat seç.';m.bad=1;rr();return;}
+  if(j===m.sel){m.got.push(j);m.sel=null;m.msg=t('right');m.bad=0;rr();}else{m.msg=t('maWrong');m.bad=1;const mm=el.querySelector('.msg');mm.textContent=m.msg;mm.className='msg bad';shake(b);}}));
+ const bx=el.querySelector('#bnM');if(bx){const br=()=>{bx.innerHTML=multiHTML(D.bonus.o,m.b);bindMulti(bx,D.bonus.o,m.b,()=>complete(s.id),br);};br();}};
+
+/* ---------- mission: verse hunt (isimler) ---------- */
+const VOK=D.verse.reduce((a,v)=>a+v.p.filter(x=>x.ok).length,0);
+const verseInit=(el,s)=>{const v=ms(s.id,()=>({got:[],no:[],info:''}));
+ if(S.done[s.id]&&!v.got.length)D.verse.forEach((vs,a)=>vs.p.forEach((x,b)=>{if(x.ok)v.got.push(a+'-'+b);}));
+ const done=v.got.length>=VOK;
+ el.innerHTML=`<div class="root"><span>${t('veHint')}</span><b>${nf(v.got.length)}/${nf(VOK)}</b></div><div class="verses">${D.verse.map((vs,a)=>`<div class="vs"><p>${vs.p.map((x,b)=>{if(typeof x==='string')return x;const k=a+'-'+b,g=v.got.includes(k),n=v.no.includes(k);return `<button class="vw${g?' got':''}${n?' no':''}" data-v="${k}"${g?' disabled':''}>${x.w}${g?`<small>${x.n}</small>`:''}</button>`;}).join('')}</p><p class="vref">${vs.ref}</p></div>`).join('')}</div><p class="info" aria-live="polite">${done?t('veDone'):v.info||t('veStart')}</p>`;
+ el.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.v,[a,c]=k.split('-').map(Number),x=D.verse[a].p[c];
+  if(x.ok){v.got.push(k);v.info=`<b>“${x.w}”</b> → <b>${x.n}</b>`;verseInit(el,s);if(v.got.length>=VOK)complete(s.id);}
+  else{if(!v.no.includes(k))v.no.push(k);v.info=tf('veWrong',{w:x.w,e:x.e});verseInit(el,s);shake(el.querySelector(`[data-v="${k}"]`));}}));};
+
+/* ---------- mission: photo + meslek + hayat (tecelli) ---------- */
+const photoInit=(el,s)=>{const p=ms(s.id,()=>({step:S.done[s.id]?3:1,i:0,ans:null,c:0,me:0,mst:D.meslek.map(()=>({sel:[],chk:false,ok:false}))}));
+ const rr=()=>photoInit(el,s),NP=D.photo.length,NM=D.meslek.length;
+ const steps=`<div class="steps">${[t('step1'),t('step2'),t('step3')].map((x,i)=>`<span class="${p.step===i+1?'on':p.step>i+1?'ok':''}">${x}</span>`).join('')}</div>`;
+ if(p.step===1){const ph=D.photo[p.i],ord=p.i%2?[1,0]:[0,1],an=p.ans!==null;
+  el.innerHTML=steps+`<p class="small">${t('phHint')}</p><p class="cnt2">${tf('phQ',{i:nf(p.i+1),n:nf(NP)})}</p><figure class="ph"><img src="${ph.img}" alt="${esc(ph.alt)}" loading="lazy"></figure><div class="popts">${ord.map(j=>{const o=ph.o[j];return `<button class="phb${an?(o.ok?' ok':p.ans===j?' bad':' dim'):''}" data-p="${j}"${an?' disabled':''}><b>${an?(o.ok?'✓ ':'✗ '):''}${o.n}</b>${an?`<span>${o.e}</span>`:''}</button>`;}).join('')}</div>${an?`<button class="btn pri wide" data-nx>${t('next')}</button>`:''}`;
+  el.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{const j=+b.dataset.p;p.ans=j;if(ph.o[j].ok)p.c++;rr();}));
+  el.querySelector('[data-nx]')?.addEventListener('click',()=>{p.ans=null;p.i++;if(p.i>=NP){p.step=2;p.i=0;}rr();el.closest('.mis').scrollIntoView({behavior:RM?'auto':'smooth',block:'start'});});return;}
+ if(p.step===2){const mk=D.meslek[p.me],st=p.mst[p.me];
+  el.innerHTML=steps+`<p class="small">Allah'ın isimlerinin sahibi yalnızca O'dur, ama insan bu isimlerin izini davranışlarında taşıyabilir. Peki farklı meslekler hangi isimleri kuşanmalı?</p><div class="mkr"><span class="mki" aria-hidden="true">${mk.ic}</span><div><p class="cnt2" style="text-align:start;margin:0">${nf(p.me+1)}/${nf(NM)}</p><h3>${mk.nm}</h3></div></div>${mk.note?`<p class="note2">${mk.note}</p>`:''}<p>${t('meHint')}</p><div id="meM"></div>${st.ok?`<button class="btn pri wide" data-nx>${p.me<NM-1?'Sonraki meslek':t('next')}</button>`:''}`;
+  const bx=el.querySelector('#meM');const br=()=>{bx.innerHTML=multiHTML(mk.o,st);bindMulti(bx,mk.o,st,rr,br);};br();
+  el.querySelector('[data-nx]')?.addEventListener('click',()=>{p.me++;if(p.me>=NM){p.step=3;}rr();el.closest('.mis').scrollIntoView({behavior:RM?'auto':'smooth',block:'start'});});return;}
+ const has=S.pledge!=null&&!p.edit;
+ el.innerHTML=steps+(has?`<div class="pledge"><p class="dl">${t('haSaved')}</p><p class="pn">${D.hayat[S.pledge].n}</p><p class="ps">“${D.hayat[S.pledge].s}”</p></div><p style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn sm" data-ch>${t('haChange')}</button><button class="btn sm" data-again>${t('again')}</button></p>`:`<p>${t('haHint')}</p><div class="hay">${D.hayat.map((h,i)=>`<button class="hy" data-h="${i}"><b>${h.n}</b><span>${h.s}</span></button>`).join('')}</div>`);
+ el.querySelectorAll('[data-h]').forEach(b=>b.addEventListener('click',()=>{S.pledge=+b.dataset.h;p.edit=false;save();complete(s.id);rr();}));
+ el.querySelector('[data-ch]')?.addEventListener('click',()=>{p.edit=true;rr();});
+ el.querySelector('[data-again]')?.addEventListener('click',()=>{M.m[s.id]={step:1,i:0,ans:null,c:0,me:0,mst:D.meslek.map(()=>({sel:[],chk:false,ok:false}))};rr();});};
+
+/* ---------- final quiz ---------- */
+const QT=30,QN=Q.length;
+/* Sonuçların gideceği Google Apps Script web uygulaması adresi */
+const ENDPOINT='https://script.google.com/macros/s/AKfycbwzol_ViDLL3yk8xCM8kZ-6lehwuC_UxSpOZA8SidYMccwQwZ_HyKE4Kj8GBARc940Z/exec';
+const stuOk=()=>S.stu.ad.trim().length>=3&&S.stu.sinif.trim()&&S.stu.no.trim();
+const sendRes=async(c,pts,bd)=>{const st=$('#sendSt');const set=(m,cls)=>{if(st){st.textContent=m;st.className='sendst '+cls;}};
+ if(!ENDPOINT){set('Sonuç gönderimi henüz ayarlanmadı.','bad');return;}
+ set('Sonucun öğretmenine gönderiliyor…','');
+ const z=M.quiz,cev=Q.map((q,i)=>{const v=z.sel[i];return{n:i+1,q:q.q,v:v>=0&&v!=null?q.o[v]:'',d:q.o[q.a],ok:z.res[i]?1:0};});
+ const body={ders:U.title,cevaplar:cev,ad:S.stu.ad.trim(),sinif:S.stu.sinif.trim(),no:S.stu.no.trim(),dogru:c,puan:pts,rozet:bd.n,deneme:S.tries,duraklar:ST.filter(x=>S.done[x.id]).length};
+ try{await fetch(ENDPOINT,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});set('Sonucun öğretmenine gönderildi ✓','good');}
+ catch(e){set('Sonuç gönderilemedi. İnternet bağlantını kontrol edip “Yeniden gönder”e dokun.','bad');const b=$('#reSend');if(b)b.hidden=false;}};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const allDone=()=>ST.every(s=>S.done[s.id])&&S.gold;
+const badge=c=>BADGE.find(b=>c>=b.min);
+const bigShamse=()=>{let o=`<path d="${star(60,60,58,16,.86)}" fill="#e0b44c" fill-opacity=".25" stroke="#e0b44c" stroke-width="2"/>`;TILE.forEach((x,i)=>{const p=i<6?P(60,60,36,-Math.PI/2+i*Math.PI/3):[60,60];o+=`<path d="${star(p[0],p[1],i<6?15:17)}" fill="${x.c}" stroke="#fff" stroke-width="1.5"/>`;});return o;};
+const compHTML=()=>allDone()?`<div class="comp"><svg viewBox="0 0 120 120" aria-hidden="true">${bigShamse()}</svg><div><h3>${t('comp')}</h3><p style="margin:6px 0 0">${t('compTxt')}</p><label for="nmIn">${t('yourName')}</label><input id="nmIn" type="text" maxlength="40" autocomplete="given-name" value="${esc(S.name)}"><p class="owner" id="nmOut" aria-live="polite"></p></div></div>`:'';
+const bindComp=()=>{const i=$('#nmIn');if(!i)return;const out=$('#nmOut');const up=()=>{out.textContent=S.name?`${t('owner')} ${S.name}`:'';};up();i.addEventListener('input',()=>{S.name=i.value.slice(0,40);save();up();});};
+const qQ=()=>{const z=M.quiz;z.ord=shuffle([0,1,2,3]);z.st='q';z.t0=performance.now();quizRender();};
+const qStart=()=>{if(!stuOk()){quizRender();const i=$('#stAd');i&&i.focus();return;}Object.assign(M.quiz,{i:0,pts:0,res:[],sel:[],ords:[]});qQ();$('#s-final').scrollIntoView({behavior:RM?'auto':'smooth'});};
+const qNext=()=>{const z=M.quiz;if(z.i<QN-1){z.i++;qQ();}else qEnd();};
+const qLock=j=>{const z=M.quiz;if(z.st!=='q')return;const left=Math.max(0,QT-(performance.now()-z.t0)/1000),oi=j<0?-1:z.ord[j],ok=oi===Q[z.i].a;
+ z.sel[z.i]=oi;z.ords[z.i]=z.ord;z.res[z.i]=ok;if(ok)z.pts+=500+Math.round(500*left/QT);z.st='lock';z.lj=j;quizRender();setTimeout(qNext,RM?150:750);};
+const qEnd=()=>{const z=M.quiz;z.st='end';const c=z.res.filter(Boolean).length;if(z.pts>S.best)S.best=z.pts;let gNew=false;if(c>=9&&!S.gold){S.gold=true;gNew=true;}S.tries++;save();
+ hud(gNew);renderLog();drawH();if(gNew)toast(t('goldToast'));quizRender();$('#quiz h2')?.focus({preventScroll:true});sendRes(c,z.pts,badge(c));};
+const qTick=()=>{const z=M.quiz;if(z.st!=='q')return;const left=Math.max(0,QT-(performance.now()-z.t0)/1000),b=$('#qBar');
+ if(b){b.style.width=(left/QT*100)+'%';b.classList.toggle('low',left<6);}const s=$('#qSec');if(s)s.textContent=nf(Math.ceil(left));
+ if(left<=0)qLock(-1);};
+const quizRender=()=>{const z=M.quiz,el=$('#quiz');if(!el)return;
+ if(z.st==='intro'){el.innerHTML=`<div class="qintro"><h2 tabindex="-1">${t('finalH')}</h2><p style="margin-top:12px">${t('rules')}</p><div class="blist">${BADGE.map(b=>`<span>${b.ic} ${b.n}</span>`).join('')}</div><div class="stu"><p class="dl" style="color:#fff">Sonucun öğretmenine gönderilecek. Önce bilgilerini yaz:</p><label>Ad Soyad<input id="stAd" type="text" maxlength="40" autocomplete="name" value="${esc(S.stu.ad)}"></label><div class="stu2"><label>Sınıf<input id="stSn" type="text" maxlength="8" placeholder="9-A" value="${esc(S.stu.sinif)}"></label><label>Okul No<input id="stNo" type="text" inputmode="numeric" maxlength="6" value="${esc(S.stu.no)}"></label></div></div>${S.best?`<p><b>${t('best')}: ${nf(S.best)} ${t('pts')}</b></p>`:''}<button class="btn gold" id="qGo"${stuOk()?'':' disabled'}>${t('startQuiz')}</button></div>${compHTML()}`;
+  [['stAd','ad'],['stSn','sinif'],['stNo','no']].forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{S.stu[k]=e.target.value;save();$('#qGo').disabled=!stuOk();}));
+  $('#qGo').addEventListener('click',qStart);bindComp();return;}
+ if(z.st==='end'){const c=z.res.filter(Boolean).length,bd=badge(c);
+  el.innerHTML=`<div class="qintro qend"><div class="badge"><span class="bi" aria-hidden="true">${bd.ic}</span><div><p class="bl">Rozetin</p><h2 tabindex="-1">${bd.n}</h2>${bd.t?`<p>${bd.t}</p>`:''}</div></div><p class="score">${nf(z.pts)} ${t('pts')}</p><p><b>${tf('resLine',{c:nf(c)})}</b></p><p class="sendst" id="sendSt" aria-live="polite"></p><button class="btn sm" id="reSend" hidden style="color:#fff">Yeniden gönder</button><p class="dl" style="color:#fff;margin-top:18px">${t('review')}</p><ol class="rev">${Q.map((q,i)=>{const sel=z.sel[i];return `<li class="${z.res[i]?'ok':'no'}"><p class="rq">${z.res[i]?'✓':'✗'} ${q.q}</p><p>${t('yours')}: <b>${sel<0||sel==null?t('noAns'):q.o[sel]}</b>${z.res[i]?'':` · ${t('corr')}: <b>${q.o[q.a]}</b>`}</p><p class="re">${q.e}</p></li>`;}).join('')}</ol><button class="btn gold" id="qAg">${t('again')}</button></div>${compHTML()}`;
+  $('#qAg').addEventListener('click',qStart);$('#reSend').addEventListener('click',()=>{$('#reSend').hidden=true;sendRes(c,z.pts,bd);});bindComp();return;}
+ const q=Q[z.i],lk=z.st==='lock',left=Math.max(0,QT-(performance.now()-z.t0)/1000);
+ el.innerHTML=`<div class="qtop"><span>${tf('qLbl',{i:nf(z.i+1)})}</span><span class="qchips">${lk?`<span>${z.lj<0?t('timeUp'):t('locked')}</span>`:`<span><span id="qSec">${nf(Math.ceil(left))}</span> sn</span>`}</span></div><div class="qtimer"><i id="qBar" style="width:${lk?0:left/QT*100}%"></i></div><p class="qq">${q.q}</p><div class="qgrid">${z.ord.map((oi,j)=>`<button class="qa qa${j}${lk?(z.lj===j?' cor':' dim'):''}" data-j="${j}"${lk?' disabled':''}><svg viewBox="0 0 30 30" aria-hidden="true"><path d="${SHP[j]}"/></svg><span>${q.o[oi]}</span>${lk&&z.lj===j?`<span class="yt">${t('yours')}</span>`:''}</button>`).join('')}</div>`;
+ el.querySelectorAll('.qa').forEach(b=>b.addEventListener('click',()=>qLock(+b.dataset.j)));};
+setInterval(qTick,100);
+
+/* ---------- render ---------- */
+const MI={dil:dilInit,deck:deckInit,sort:sortInit,chat:chatInit,match:matchInit,verse:verseInit,photo:photoInit};
+const renderMain=()=>{draws.forEach((f,el)=>{if(el!==hs){ro.unobserve(el);draws.delete(el);}});
+ $('#main').innerHTML=ST.map(stHTML).join('')+`<section class="st" id="s-final" style="--sc:#2f5be0"><div class="fin-band band"><div class="wrap qwrap" id="quiz"></div></div></section>`;
+ ST.forEach(s=>MI[s.mis]($('#m-'+s.id),s));
+ quizRender();};
+
+const renderReset=ask=>{const b=$('#resetBox');
+ b.innerHTML=ask?`<p>${t('resetQ')}</p><p style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="rsY">${t('resetYes')}</button><button class="btn sm" id="rsN">${t('cancel')}</button></p>`:`<button class="btn sm" id="rsA">${t('reset')}</button>`;
+ $('#rsA')?.addEventListener('click',()=>{renderReset(true);$('#rsN').focus();});
+ $('#rsN')?.addEventListener('click',()=>{renderReset(false);$('#rsA').focus();});
+ $('#rsY')?.addEventListener('click',()=>{const lang=S.lang;S=DEF();S.lang=lang;save();M=freshM();renderAll();$('#top').scrollIntoView();});};
+const applyStatic=()=>{document.title=t('title');
+ $$('[data-t]').forEach(e=>{e.textContent=t(e.dataset.t);});};
+const drawCover=()=>{const o=$('#cvOrn');if(!o)return;o.innerHTML=`<path d="${star(60,60,58,8,.7654)}" fill="none" stroke="#e0b44c" stroke-width="1.6"/><path d="${star(60,60,58,8,.7654,-Math.PI/2+Math.PI/8)}" fill="none" stroke="#e0b44c" stroke-opacity=".45" stroke-width="1.2"/><circle cx="60" cy="60" r="22" fill="#e0b44c" fill-opacity=".14" stroke="#e0b44c" stroke-width="1.4"/><path d="${star(60,60,14,8,.7654)}" fill="#e0b44c"/>`;};
+const renderAll=()=>{applyStatic();drawCover();renderLog();hud(false);drawH();renderMain();renderReset(false);};
+reg(hs,drawH);
+renderAll();
+
+}
+</script>
+</body>
+</html>
