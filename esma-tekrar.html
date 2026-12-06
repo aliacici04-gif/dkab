@@ -1068,6 +1068,7 @@ h2{font-size:inherit}h3{font-size:inherit}
 .stage-end{padding-bottom:var(--s-2)}
 .learn{font-size:15.5px}
 body.is-stage .tabbar{display:none}
+.ring__img--solo{width:78%;height:78%}
 
 
 /* ===== tekrar v2: yeni görev tipleri ===== */
@@ -1651,7 +1652,8 @@ const complete=id=>{if(S.done[id])return;S.done[id]=true;S.pts+=100;save();
  const st=ST.find(s=>s.id===id);toast(`Tur tamamlandı: ${st.nm}, +${nf(100)} ${t('pts')}`);
  hud(true);renderLog();
  const ms=$('#ms-'+id);if(ms){ms.textContent=t('done');ms.classList.add('ok');}
- if(M.quiz.st==='intro'||M.quiz.st==='end')quizRender();};
+ if(M.quiz.st==='intro'||M.quiz.st==='end')quizRender();
+ setTimeout(()=>{lbSend(id);lbRender();},60);};
 
 /* ---------- ekranlar arası geçiş (adres çubuğundaki # ile) ---------- */
 let CUR='home';
